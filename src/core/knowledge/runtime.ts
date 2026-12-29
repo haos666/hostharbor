@@ -1,3 +1,4 @@
+import { inspect, type HealthInput } from './health'
 import { LexicalIndex } from './retrieval'
 import { Embeddings } from './embedding'
 import type { Source, Retired } from './relations'
@@ -10,6 +11,7 @@ export type Task = {
   sources?: Source[]
   retired?: Retired
   graph?: boolean
+  health?: HealthInput
 }
 export type Invalidation = { invalidate: string; drop: boolean }
 export type Result = ReturnType<IndexRuntime['run']>
@@ -30,11 +32,22 @@ export class IndexRuntime {
 
   run(task: Task, progress: (n: number) => void) {
     const { scope, key, input, options, sources, retired } = task
+    if (task.health && sources)
+      return {
+        health: inspect(sources, retired ?? [], task.health, options.model === 'off' ? undefined : this.executable),
+        result: undefined,
+        graph: undefined,
+        chunks: 0,
+        vectors: 0,
+        fingerprint: '',
+        cacheHit: false,
+        retained: [...this.entries.keys()],
+      }
     const previous = this.entries.get(scope)
     const hit = previous?.index?.key === key
     this.entries.delete(scope)
     let index = previous?.index
-    const vectors = options.model === 'off' ? undefined : previous?.vectors ?? new Embeddings(this.executable)
+    const vectors = options.model === 'off' ? undefined : (previous?.vectors ?? new Embeddings(this.executable))
     let bytes = previous?.bytes ?? 0
     if (!hit) {
       index?.close()

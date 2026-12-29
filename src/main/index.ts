@@ -105,11 +105,11 @@ else {
     })
     const handlers: Record<string, (payload: unknown) => Promise<unknown>> = {
       'knowledge:copy-task': async payload => {
-        if (payload !== undefined) throw new AppError('INVALID_INPUT')
+        if(payload!==undefined&&(typeof payload!=='string'||!(/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(payload))))throw new AppError('INVALID_INPUT')
         const revision = security.lockRevision
         const state = await core.call<{ vault: AppStatus['vault'] }>('status')
         if (state.vault !== 'unlocked' || revision !== security.lockRevision) throw new AppError('VAULT_LOCKED')
-        await clipboard.writeText(knowledgeSetupTask())
+        await clipboard.writeText(knowledgeSetupTask(payload))
       },
       'knowledge:command': p=>core.call('knowledge',p),
       'inspection:ignore': p => core.call('ignoreInspectionFinding',p),
@@ -165,7 +165,7 @@ else {
       'profiles:token': payload => core.call('prepareProfileToken', payload),
       'profiles:list': () => core.call('listProfiles'), 'profiles:create': (payload) => core.call('createProfile', payload),
       'profiles:revoke': (payload) => core.call('revokeProfile', payload), 'mcp:status': () => core.call('mcpStatus'),
-      'mcp:start': () => core.call('startMcp'), 'mcp:stop': () => core.call('stopMcp'),
+      'mcp:start': payload => core.call('startMcp', payload), 'mcp:stop': () => core.call('stopMcp'),
       'applications:list': p => core.call('listApplications', p), 'applications:save': p => core.call('saveApplication', p),
       'applications:delete': p => core.call('deleteApplication', p),
       'dossier:edit': p => core.call('editServerDossier', p),

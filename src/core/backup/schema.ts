@@ -38,6 +38,12 @@ export function validatePortable(raw: unknown): PortableBackup {
   if(p.knowledge){
     const modules=new Map(p.knowledge.modules.map(m=>[m.id,m])),docs=new Map(p.knowledge.documents.map(d=>[d.id,d]));
     if(modules.size!==p.knowledge.modules.length||docs.size!==p.knowledge.documents.length||!unique([...modules.keys(),...docs.keys(),...credentials.keys(),...servers.keys(),...assetIds]))throw new AppError('BACKUP_INVALID')
+    const rules=p.knowledge.maintenance??[]
+    if(!unique(rules.map(r=>r.moduleId)))throw new AppError('BACKUP_INVALID')
+    for(const r of rules){
+      const ok=(id:string)=>docs.get(id)?.moduleId===r.moduleId&&docs.get(id)?.kind!=='folder'
+      if(!modules.has(r.moduleId)||!unique(r.bindings.map(b=>b.documentId))||r.bindings.some(b=>!ok(b.documentId)||b.dependsOn.some(d=>!ok(d)||d===b.documentId)))throw new AppError('BACKUP_INVALID')
+    }
     for(const m of modules.values()){const entry=docs.get(m.entryId);if(!entry||entry.kind!=='entry'||entry.moduleId!==m.id||entry.parentId||entry.archived||entry.filename!=='INDEX.md'||entry.markdown.length>1000)throw new AppError('BACKUP_INVALID')}
     const names=new Set<string>();
     for(const d of docs.values()){

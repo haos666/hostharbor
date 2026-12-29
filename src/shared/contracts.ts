@@ -30,7 +30,7 @@ export interface HostHarborApi {
   deleteAsset(input:{id:string;revision:number}):Promise<Result<void>>
   getAssetTags():Promise<Result<ServerTags>>
   saveAssetTags(input:ServerTags):Promise<Result<ServerTags>>
-  copyKnowledgeTask(): Promise<Result<void>>
+  copyKnowledgeTask(moduleId?:string): Promise<Result<void>>
   knowledge(input: import('./knowledge-api').KnowledgeCommand): Promise<Result<unknown>>
   listAssetWrites():Promise<Result<import('./assets').AssetWriteRequest[]>>
   getAssetWriteReview(id:string):Promise<Result<import('./assets').AssetWriteReview>>
@@ -111,7 +111,7 @@ export interface HostHarborApi {
   copyMcpInstallation(id: string): Promise<Result<void>>
   revokeProfile(id: string): Promise<Result<void>>
   mcpStatus(): Promise<Result<McpStatus>>
-  startMcp(): Promise<Result<McpStatus>>
+  startMcp(bind?: '127.0.0.1' | '0.0.0.0'): Promise<Result<McpStatus>>
   stopMcp(): Promise<Result<void>>
   listOperations(): Promise<Result<Operation[]>>
   decideOperation(input: { id: string; approve: boolean }): Promise<Result<void>>
@@ -197,13 +197,13 @@ export type AuthorizationDecision =
   | { outcome: 'approval-required'; grantId: string }
   | { outcome: 'allow'; grantId: string }
 
-export interface ProfileInput { moduleIds?:string[];moduleWriteIds?:string[];moduleCanCreate?:boolean;knowledgeWriteRequiresApproval?:boolean; assetWriteIds?:string[];assetCanCreate?:boolean;assetWriteRequiresApproval?:boolean; assetIds?:string[]; name: string; serverIds: string[]; mode: 'policy' | 'confirm-each' | 'time-limited'; expiresAt: number | null }
-export interface ProfileUpdate { moduleIds?:string[];moduleWriteIds?:string[];moduleCanCreate?:boolean;knowledgeWriteRequiresApproval?:boolean; assetWriteIds?:string[];assetCanCreate?:boolean;assetWriteRequiresApproval?:boolean; assetIds?:string[]; id: string; revision: number; name: string; serverIds: string[]; expiresAt: number | null }
+export interface ProfileInput { allowLan?: boolean; moduleIds?:string[];moduleWriteIds?:string[];moduleCanCreate?:boolean;knowledgeWriteRequiresApproval?:boolean; assetWriteIds?:string[];assetCanCreate?:boolean;assetWriteRequiresApproval?:boolean; assetIds?:string[]; name: string; serverIds: string[]; mode: 'policy' | 'confirm-each' | 'time-limited'; expiresAt: number | null }
+export interface ProfileUpdate { allowLan?: boolean; moduleIds?:string[];moduleWriteIds?:string[];moduleCanCreate?:boolean;knowledgeWriteRequiresApproval?:boolean; assetWriteIds?:string[];assetCanCreate?:boolean;assetWriteRequiresApproval?:boolean; assetIds?:string[]; id: string; revision: number; name: string; serverIds: string[]; expiresAt: number | null }
 export type ProfileStatus = 'active' | 'expired' | 'revoked' | 'deleted'
 export interface ProfileQuery { query?: string; status?: ProfileStatus | 'available' | 'all'; offset?: number; pageSize?: number }
 export interface ProfilePage { profiles: AccessProfile[]; total: number; offset: number; pageSize: number }
 export interface AccessProfile extends ProfileInput { approvalSource?:'default'|'channel'; id: string; createdAt: number; revokedAt?: number; revision: number; hasSavedToken: boolean; deletedAt?: number }
-export interface McpStatus { running: boolean; url: string | null }
+export interface McpStatus { lanUrls?: string[]; running: boolean; url: string | null }
 export interface CommandInput { elevation?: 'sudo'; serverId: string; requestKey: string; command: string; cwd: string; timeoutMs: number; connectTimeoutMs: number }
 export type OperationState = 'awaiting_approval' | 'queued' | 'connecting' | 'dispatching' | 'running' | 'succeeded' | 'failed' | 'denied' | 'interrupted' | 'unknown' | 'expired'
 export interface OperationGuidance {

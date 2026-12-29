@@ -44,6 +44,10 @@
 
 | Tool | Purpose | Continuation / mutation rules |
 | --- | --- | --- |
+| `check_module_health` | 按模块检查链接、质量和时效 | 问题位置、严重程度、关联文档和检查范围。分页携带 snapshot |
+| `get_maintenance_state` | 获取分支维护状态 | 基线、目标、待核对和未归类路径。details 可取规则、已核对版本和近期记录 |
+| `analyze_knowledge_changes` | 根据相对路径和可选指纹计算影响 | 按授权和快照隔离的临时计划，包含命中原因、可定位章节和未归类路径 |
+| `record_knowledge_review` | 提交来源规则、例外或核对结果 | 受维护授权、审批和版本限制。用 get_module_write 跟踪，只有 succeeded 表示写入 |
 | `recall_memory` | 授权模块内的中文短语、技术词和正文检索，可指定 folderId | 返回原文、文档与章节 ID、版本、路径、命中行和摘录范围。默认最多 5 条共 4,000 个 UTF-16 单元，可用 limit 和 maxChars 调整。搜索不签发写入凭据 |
 | `get_module_section` | 传 moduleId、documentId、revision，省略 sectionId 可分页查看大纲 | 指定 sectionId 时只读本节正文，不含标题、子节和相邻章节。顺序续读用 readSession 和 nextCursor，完整交付且可编辑才返回 sectionReceipt |
 | `edit_module_document` | 传上述四个定位字段、sectionReceipt、operation、content、reason 和 requestKey | replace_body 替换本节，append_body 追加。沿用原维护授权、审批和幂等，返回请求状态。禁止修改标题、跨节编辑或凭搜索片段写入 |
@@ -110,13 +114,13 @@
 
 使用现有 SQLite / Core 加密能力；schema18 新增 knowledge_records 和接入模块授权。模块名称/匹配提示、文档、历史、请求及审计内容均以加密 BLOB 保存；仅记录类别、稳定ID、模块归属和版本等索引信息明文。本地 SQLite 独立运行。基础检索无需模型，增强检索可选用 macOS 自带的本地模型。
 
-开发分支使用 schema20。当前记录保留完整原文，新版本快照在有收益时先压缩再加密。已有快照仍可读取。桌面按模块获取摘要，顶部显示知识记录密文占用。授权模块内按需建立单个内存 FTS5 索引，切换检索范围或内容变更后重建，锁定时释放。搜索词和正文不写入磁盘全文表。
+开发分支使用 schema21，知识存储沿用 schema20 的结构。当前记录保留完整原文，新版本快照在有收益时先压缩再加密。已有快照仍可读取。桌面按模块获取摘要，顶部显示知识记录密文占用。授权模块内按需建立单个内存 FTS5 索引，切换检索范围或内容变更后重建，锁定时释放。搜索词和正文不写入磁盘全文表。
 
 上限为 100 个模块、全库 11,100 项、单模块 200 项及 8 MiB 当前正文、普通文档 128 KiB。入口、文件夹与归档都计入项数。知识记录密文共 128 MiB，预留 256 KiB 给审计和请求收尾。最多 100 条待审。已结束请求不再占待审名额，最近 100 条保留展示信息，更早的仅保留防重复与最小结果。删除模块不会恢复已用过的创建请求键。
 
 加密 `.hhbackup` 包含当前模块、目录和文档；预览不含正文，可选择模块恢复。同名模块显示冲突提示，但以新模块恢复，不覆盖现有内容。恢复重映射模块、入口、目录和文档ID；关联资产仅重映射至已存在的重复资产或本次选中恢复的资产。无法映射的引用省略，需在模块设置重新绑定。模块授权、读取凭据、审批、活动记录和历史不随备份恢复。恢复后的模块不会自动授权给任何接入；目录/当前正文变更使已有恢复预览失效。
 
-schema19 新增 moduleCanCreate，升级后旧接入默认关闭。旧版应用不能打开 schema20 数据库。回退必须使用升级前匹配的应用 ZIP 和数据库快照，不能只替换二进制。
+schema19 新增 moduleCanCreate，升级后旧接入默认关闭。schema21 新增接入的局域网权限，默认关闭。仅支持 schema20 的应用不能打开 schema21 数据库。回退必须使用升级前匹配的应用 ZIP 和数据库快照，不能只替换二进制。
 
 ## Agent maintenance guidance
 
@@ -147,3 +151,27 @@ schema19 新增 moduleCanCreate，升级后旧接入默认关闭。旧版应用�
 ## 后续范围
 
 批量导入、独立 Markdown 目录导出、跨模块搜索、跨设备同步与逐文档权限仍待开发。
+
+## 健康检查与 Git 增量维护
+
+在列表查看最近检查和待核对数量。打开模块 → 知识维护。健康检查支持按级别过滤，点击文档问题可定位原文。变更影响显示已保存的分支进度、路径规则和遗留项。维护记录保留最近 50 次说明。“复制维护任务”只复制任务卡，交给已授权的项目智能体执行。应用不会自行读取工作目录、提交代码或启动定时任务。
+
+### 健康检查
+
+- `check_module_health` 默认检查当前模块，包含入口说明。可指定 `scope=links|quality|freshness|all` 和 `severity=error|warning|info`。每页默认 20 条，最多 60 条。后续页带上首屏的 snapshot，并使用 nextOffset。counts 是全模块计数，total 是筛选后数量。过期时从第一页重查。
+- 检查手写 Wiki 链接、常见 Markdown 本地文档链接、锚点、歧义、绑定章节和依赖。自动目录不计人工引用，孤立页仅供提示。不会访问外部网址。仅在相同范围比较有效结构化事实。重复和近似文档需人工或智能体核实，词向量不可用时保留文本检查。时效只按显式配置的 reviewDays 和主分支核对记录判断。
+- `truncated=true` 表示覆盖不完整。即使没有发现问题，也不能据此声明知识符合当前代码。确认例外后可用 `record_knowledge_review` 提交 `ignore:[问题ID]` 和原因，最多保留最近 500 个证据标识。关联版本变化会重新提示。健康扫描不改正文，不自动处理问题。
+
+### 建立规则与采集范围
+
+1. 用 `list_modules` 核实项目和权限，确认当前分支后读 `get_maintenance_state`。需要规则时传 `details:true`，按 nextOffset 翻页。新建或调整规则用 `record_knowledge_review`，带 moduleId、expectedVersion（来自 version）、snapshot、reason 和唯一 requestKey。可指定 mainBranch。每个 bindings 元素按 documentId 整条替换，保留仍适用的字段。修改规则后重新取状态。
+2. paths 支持精确文件、目录后缀 `/**` 和文件名中单个 `*`。dependsOn 填同模块文档 ID，影响传递一跳。可用 headingPath 标明唯一的标题层次，找不到时读全文。仅对需要随每次提交复核的专题启用 trackHead。没有来源匹配的变更会单独列出。
+3. 首次或缺少可用基线、历史分叉时使用 full，核对所有有效专题及入口。确认上次完成的 commit 是 HEAD 的祖先后才用 incremental。以完整提交 ID 传 baseCommit 和 headCommit。无 Git 时用 files 提交当前文件清单及指纹，不传提交 ID。repository 必须与模块提示一致，未配置填空字符串。分支独立保存，切换仓库或目录提示会重置维护状态。
+4. 可在已授权的项目根目录运行 `node <HostHarbor源码目录>/scripts/knowledge-git-changes.mjs '<仓库提示>' [<上次完成的提交ID>]`。助手只打印 JSON 数组。它合并提交差异和工作区，保留重命名两端，纳入未忽略的新增文件。普通文件按最终内容计算 SHA256，每文件不超过 1 MiB，总计不超过 32 MiB，超限保留路径。无法安全处理的路径、冲突或分离的 HEAD 需要单独核实。发送前检查路径是否敏感，禁止提交源代码、原始 diff、账号信息或机密路径。手工采集时对已暂存、未暂存和未跟踪项标明 worktree=true，便于撤回后重新核对。
+
+### 计算影响并完成维护
+
+1. 给每批补上 moduleId，调用 `analyze_knowledge_changes`。每项含 status（A/M/D/R/T/?）和相对 path，R 必须有 oldPath。可传 fingerprint。每批最多 200 条，合计最多 5,000 条、1 MiB。分批时前面的批次传 more=true，下一批带返回的 batchId 和 nextOffset 作为 offset。不可静默丢弃超限或未检查内容。
+2. 收齐后按 planId 读取影响，每页最多 30 项。若有 nextOffset，用相同头字段和 `pagePlanId=planId`、`changes=[]`、`offset=nextOffset` 继续，不再传 batchId。计划有效期 30 分钟，结果页必须读完。逐项核对代码和文档，未匹配文件需判断是否新增专题。仅对有变化的正文使用原有编辑工具。审批后回读，文档或规则变化时重新分析。
+3. 用最新的 expectedVersion、snapshot、branch、planId 提交 `record_knowledge_review`。reviews 每项提供 documentId、revision、result。内容仍正确用 verified，已更新用 updated 并在 readReceipt 传当前完整文档或命中章节的完整读取凭据。未完成用 deferred 或省略。只有核实全部未归类路径后才传 acknowledgeUnmapped=true。暂存未完成项可保留进度，所有待办结清后才推进分支基线。即使影响为空，也需要确认才能推进。
+4. 等待正文审批时先处理对应的 get_module_write 请求。维护写入同样只认 succeeded。超时、撤销、锁定、版本变化或丢失计划时，重新检查授权与进度，按实际变更重新分析。智能体给出的路径和核对结论都需独立验证。备份恢复只迁移来源规则和主分支，重新授权后须重建核对基线。

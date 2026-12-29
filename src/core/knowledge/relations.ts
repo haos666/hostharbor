@@ -1,12 +1,13 @@
 import type { KnowledgeDocument } from '../../shared/knowledge'
 export type Source = { doc: KnowledgeDocument; path: string }
 export type Ref = { documentId: string; revision: number; path: string; line: number }
-export type Link = { from: Ref; label: string; target: string; to?: Ref }
+export type Link = { from: Ref; label: string; target: string; anchor?: string; ambiguous?: boolean; to?: Ref }
 export type Fact = Ref & {
   category: string
   text: string
   deprecated: boolean
   conflict: boolean
+  scope?: string
   version?: string
   verified?: string
   source?: string
@@ -17,7 +18,7 @@ const norm = (s: string) => s.trim().normalize('NFC').toLowerCase()
 export function names(title: string, filename: string, path: string) {
   return [...new Set([title, filename, path, path.replace(/\.md$/i, ''), filename.replace(/\.md$/i, '')].map(norm))]
 }
-export function relations(sources: Source[], retired: Retired = []): Graph {
+export function relations(sources: Source[], retired: Retired = [], markdownLinks = false): Graph {
   const targets = new Map<string, Ref | null>()
   const links: Link[] = [],
     facts: Fact[] = []
@@ -79,6 +80,10 @@ export function relations(sources: Source[], retired: Retired = []): Graph {
           text,
           deprecated: /\[(?:废弃|已废弃|deprecated)\]|(?:状态|status)[:=：]\s*(?:已?废弃|deprecated)/i.test(line),
           conflict: false,
+          scope: line
+            .match(/(?:范围|scope)[:=：]\s*([^;；]+)/i)?.[1]
+            ?.trim()
+            .slice(0, 80),
           version: line.match(/(?:版本|version)[:=：]\s*([^\s;；,，]+)/i)?.[1]?.slice(0, 60),
           verified: line.match(/(?:验证日期|verified)[:=：]\s*(\d{4}-\d\d-\d\d)/i)?.[1],
           source: line.match(/(?:来源|source)[:=：]\s*([^\s;；,，]+)/i)?.[1]?.slice(0, 120),
@@ -86,12 +91,45 @@ export function relations(sources: Source[], retired: Retired = []): Graph {
         facts.push(item)
         const key = fact[2].match(/^([^=：:]{1,64})[=：:]/)?.[1]
         if (key && !item.deprecated) {
-          const id = norm(fact[1] + '/' + key)
+          const id = norm(JSON.stringify([fact[1].trim(), key.trim(), item.scope ?? '']))
           const group = keys.get(id) ?? []
           group.push(item)
           keys.set(id, group)
         }
       }
+      if (markdownLinks)
+        for (const match of line.matchAll(/(?<!!)\[[^\]\n]{0,240}\]\(([^()\s]{1,500})\)/g)) {
+          let rawLink: string
+          try {
+            rawLink = decodeURIComponent(match[1])
+          } catch {
+            continue
+          }
+          const [name, anchor] = rawLink.split('#')
+          if ((name && !/\.md$/i.test(name)) || /^\/|[:\\?]/.test(name)) continue
+          const parts = path.split('/').slice(0, -1)
+          let outside = false
+          for (const part of name.split('/')) {
+            if (part === '..') {
+              if (!parts.pop()) outside = true
+            } else if (part && part !== '.') parts.push(part)
+          }
+          const target = name ? parts.join('/') : path
+          if (outside || !target) continue
+          if (links.length >= 2048) {
+            truncated = true
+            break
+          }
+          const to = targets.get(norm(target))
+          links.push({
+            from,
+            label: '',
+            target,
+            anchor,
+            ...(to === null ? { ambiguous: true } : {}),
+            ...(to ? { to } : {}),
+          })
+        }
       for (const match of line.matchAll(/\[\[([^\[\]\n]{1,500})\]\]/g)) {
         const target = match[1].split(/[|#]/)[0].trim()
         if (!target || /^[a-z][a-z0-9+.-]*:|^\/|(^|\/)\.\.(\/|$)/i.test(target)) continue
@@ -101,12 +139,30 @@ export function relations(sources: Source[], retired: Retired = []): Graph {
         }
         const label = line.slice(0, match.index).match(/([\p{L}\p{N}_-]{1,32})\s*[:：]?\s*$/u)?.[1] ?? ''
         const to = targets.get(norm(target))
-        links.push({ from, label, target, ...(to ? { to } : {}) })
+        const anchor = match[1].split('|')[0].split('#')[1]?.trim()
+        links.push({
+          from,
+          label,
+          target,
+          ...(anchor ? { anchor } : {}),
+          ...(to === null ? { ambiguous: true } : {}),
+          ...(to ? { to } : {}),
+        })
       }
     }
   }
   for (const group of keys.values()) {
-    if (new Set(group.map((f) => f.text.split(/[;；]/)[0])).size > 1) for (const f of group) f.conflict = true
+    if (
+      new Set(
+        group.map((f) =>
+          f.text
+            .split(/[;；]/)[0]
+            .replace(/^[-*]\s+\[[^\]]+\]\s+[^=：:]+[=：:]\s*/, '')
+            .trim(),
+        ),
+      ).size > 1
+    )
+      for (const f of group) f.conflict = true
   }
   return { links, facts, truncated }
 }

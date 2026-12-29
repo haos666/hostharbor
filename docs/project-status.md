@@ -1,5 +1,9 @@
 # Project status
 
+## MCP 局域网接入与操作来源（本地开发分支）
+
+已实现按次启用全 IPv4 网卡监听、逐接入局域网授权及来源列。默认回环。schema 21 升级前请备份数据，旧程序不能直接打开升级后的数据库。macOS 本机私网地址的隔离 SDK 与界面验收通过，未验证其他设备或防火墙。仍使用明文 HTTP。
+
 ## v0.3.0 release batch — 2026-11-20
 
 Current source version: 0.3.0. This consolidates the pending v0.2.0 PR and inspection dashboards/review, tags/quick filters, shared proxies, key-path import and UI work. English/Chinese README and [upgrade notes](releases/v0.3.0.md) document the published v0.3.0 downloads and supported upgrade/distribution scope. Historical local handoffs remain as evidence; pending GitHub checkboxes are superseded by this batch. Final validation and delivery are recorded below.
@@ -280,6 +284,14 @@ npm run check 通过 45 个测试文件共 1,062 项。macOS arm64 的 test:nati
 ### 2026-12-29 · 本地开发批次回归
 
 待提交快照通过类型检查、1,094 项常规测试和构建。容量、MCP SDK、macOS arm64 原生界面与权限、跨版本迁移及快照恢复专项通过。开发环境系统通知投递返回 failed，弹窗可见性仍待验收。详见[回归记录](execution-plan.md#2026-12-29--本地提交前回归)。版本保持 0.3.0，GitHub 交付留待发布批次。
+
+### 2026-12-29 · 知识维护本地开发版
+
+已实现健康检查、按分支的增量维护、四个 MCP 工具、双语任务卡及审批详情。见[使用说明](knowledge-modules.md#健康检查与-git-增量维护)。变更由项目智能体提交，桌面端按需检查和展示已保存进度，不会后台扫描仓库。隔离 SDK、Git、macOS arm64 原生界面和容量验收通过。开发环境系统通知投递仍返回 failed。未替换本地应用，未写入真实模块，未发布。
+
+### 2026-12-29 · 知识维护版已在本机验证
+
+本机 arm64 已替换为知识维护版，沿用 schema20。通过原授权的 MCP 在 HostHarbor 项目记忆上完成健康检查、来源绑定、分支核对与回读。首次由全量转增量存在重复提示，见[实机交接](execution-plan.md#2026-12-29--知识维护版实机交接)。本次仅覆盖知识维护分支打包时的工作区，未发布。
 
 ### 2026-12-29 · 桌面 SSH 终端（独立分支，未发布）
 

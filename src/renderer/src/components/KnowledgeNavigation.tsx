@@ -140,6 +140,8 @@ export function KnowledgeCatalog({
               <th>{msg('knowledge.moduleName')}</th>
               <th>{msg('knowledge.description')}</th>
               <th>{msg('knowledge.docCount')}</th>
+              <th>{msg('maintenance.health')}</th>
+              <th>{msg('maintenance.last')}</th>
               <th>{msg('assets.updated')}</th>
               <th>{msg('assets.actions')}</th>
             </tr>
@@ -161,6 +163,31 @@ export function KnowledgeCatalog({
                 </td>
                 <td title={m.description || m.repository}>{m.description || m.repository || '—'}</td>
                 <td>{count}</td>
+                <td>
+                  {(() => {
+                    const info = data.maintenance?.[m.id],
+                      h = info?.health
+                    if (m.archived) return '—'
+                    return (
+                      <span
+                        className="maintenance-badge"
+                        data-level={!h || h.stale ? 'info' : h.count || h.partial ? 'warning' : 'ok'}
+                        title={h ? date.format(h.at) : undefined}
+                      >
+                        {!h
+                          ? msg('maintenance.never')
+                          : h.stale
+                            ? msg('maintenance.stale')
+                            : h.partial
+                              ? msg('maintenance.limit')
+                              : h.count
+                                ? msg('maintenance.pending', { n: h.count })
+                                : msg('maintenance.ok')}
+                      </span>
+                    )
+                  })()}
+                </td>
+                <td>{data.maintenance?.[m.id]?.at ? date.format(data.maintenance[m.id].at!) : '—'}</td>
                 <td>{date.format(updated)}</td>
                 <td>
                   <div className="knowledge-actions">

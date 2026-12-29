@@ -1,7 +1,8 @@
 import { msg } from '../shared/i18n'
 
 // The destination agent resolves the project. Never interpolate local workspace or access data.
-export function knowledgeSetupTask(): string {
+export function knowledgeSetupTask(moduleId?:string): string {
+  if(moduleId)return msg('maintenance.task',{moduleId})
   return [
     msg('knowledge.task.intro'),
     msg('knowledge.task.resolve'),

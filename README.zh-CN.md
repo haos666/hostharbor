@@ -49,7 +49,7 @@ Windows 安装包留到后续版本；仓库保留 Windows 相关代码，不代
 4. 开启本地 MCP 服务，将配置安装到智能体客户端。配置含有接入 Token，请像密码一样保护。
 5. 在对应接入里设置命令和文件审批策略；系统设置保留全局审批、全局拒绝两个开关。待处理请求在“审批中心”，已结束记录在“操作日志”。
 
-MCP 使用带认证的本机回环 **Streamable HTTP**。应用和智能体客户端运行在同一台电脑上，服务器是否可达仍取决于本机网络及 VPN。详见 [MCP 接入](docs/mcp.md)、[SSH 路由](docs/ssh-routing.md)及应用内工具列表。
+MCP 使用带认证的 **Streamable HTTP**，默认仅限本机。开发分支可在启动时开启局域网监听，并为每个接入单独授权。HTTP 明文传输 Token 和操作内容，仅适合可信私有 IPv4 网络。详见 [MCP 接入](docs/mcp.md)、[SSH 路由](docs/ssh-routing.md)及应用内工具列表。
 
 ![使用合成数据的审批设置](docs/images/approvals.png)
 
@@ -73,7 +73,7 @@ AI 不是使用前提。可在设置中配置 OpenAI 兼容或 Anthropic 兼容�
 
 **v0.3.0 已提供 macOS M 系列和 Intel 安装包**，[发布页](https://github.com/haos666/hostharbor/releases/tag/v0.3.0)包含 DMG、ZIP 及分架构 SHA-256 校验文件；两种架构均已通过[发布 CI](https://github.com/haos666/hostharbor/actions/runs/44703013580)。
 
-当前存储为 schema15，升级前保留原应用数据副本，以便使用匹配版本回退。旧报告没有指标时保持可读，不会填造数值；外部 MCP 客户端需重新连接刷新工具定义。Windows 安装包继续延期。
+当前存储为 schema21，升级前保留原应用数据副本，以便使用匹配版本回退。旧报告没有指标时保持可读，不会填造数值；外部 MCP 客户端需重新连接刷新工具定义。Windows 安装包继续延期。
 
 ## 开发与贡献
 

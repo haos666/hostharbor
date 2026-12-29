@@ -231,6 +231,21 @@ async function verifyKnowledge(){
     await evaluate(`document.querySelector('.knowledge-review-dialog .credential-primary').click()`);await wait(`document.querySelector('.knowledge-review-dialog').innerText.includes('Saved')`)
     const saved=await call(a,'get_module_write',{requestId:pending.requestId});assert.equal(saved.state,'succeeded')
     await closeDialog()
+    const maintenanceArgs={moduleId:module.id}
+    const health=await call(b,'check_module_health',maintenanceArgs)
+    assert.ok(health.checked===2&&health.findings.some(f=>f.code==='orphan'))
+    const st=await call(a,'get_maintenance_state',maintenanceArgs)
+    const proposal=await call(a,'record_knowledge_review',{...maintenanceArgs,expectedVersion:st.version,snapshot:st.snapshot,mainBranch:'main',bindings:[{documentId:saved.documentId,paths:['src/sample/**']}],requestKey:'native-bind',reason:'Synthetic source mapping'})
+    assert.equal(proposal.state,'awaiting_approval')
+    await wait(`document.querySelector('.knowledge-write-panel')?.innerText.includes('Review changes')`)
+    await evaluate(`[...document.querySelectorAll('.knowledge-write-panel button')].find(el=>el.closest('div').innerText.includes('Review changes')).click()`)
+    await wait(`document.querySelector('.knowledge-review-dialog')?.innerText.includes('src/sample/**')`)
+    await evaluate(`document.querySelector('.knowledge-review-dialog .credential-primary').click()`)
+    await wait(`!document.querySelector('.knowledge-review-dialog .credential-primary')`)
+    assert.equal((await call(a,'get_module_write',{requestId:proposal.requestId})).state,'succeeded')
+    await closeDialog()
+    const plan=await call(a,'analyze_knowledge_changes',{...maintenanceArgs,repository:'',branch:'main',headCommit:'a'.repeat(40),changes:[{status:'A',path:'src/sample/example.ts'}],mode:'full'})
+    assert.ok(plan.complete&&plan.impacts.some(item=>item.documentId===saved.documentId))
     const found=await call(b,'search_module',{moduleId:module.id,query:'NOPERM'});assert.equal(found.results[0].documentId,saved.documentId)
     const doc=await call(b,'get_module_document',{moduleId:module.id,documentId:saved.documentId});assert.equal(doc.complete,true);assert.ok(doc.readReceipt)
     const denied=await b.callTool({name:'save_module_document',arguments:{moduleId:module.id,title:'Forbidden',filename:'forbidden.md',summary:'Fixture',markdown:'Denied fixture',reason:'Fixture',requestKey:'synthetic-native-denied'}});assert.equal(denied.isError,true)
@@ -276,6 +291,24 @@ async function verifyKnowledge(){
     const back=()=>click('Knowledge','.knowledge-back')
     const openProject=()=>click('Synthetic native project','.knowledge-open')
     await openProject()
+    await click('Maintenance','.maintenance-open')
+    await wait(`!!document.querySelector('.knowledge-maintenance .maintenance-item')`)
+    await layout('knowledge-health')
+    await click('Changed sources','.maintenance-tabs button')
+    await wait(`document.querySelector('.maintenance-body')?.innerText.includes('src/sample/**')`)
+    await click('Review history','.maintenance-tabs button')
+    await wait(`document.querySelector('.maintenance-body')?.innerText.includes('Synthetic source mapping')`)
+    {
+      const {clipboard}=require('electron'),original=clipboard.writeText
+      let task=''
+      try {
+        clipboard.writeText=text=>{task=text}
+        await click('Copy review task','.knowledge-maintenance footer button')
+        await wait(`!document.querySelector('.knowledge-maintenance')`)
+        assert.ok(task.includes('analyze_knowledge_changes')&&task.includes(module.id))
+      }finally{clipboard.writeText=original}
+    }
+    console.log('PASS: authenticated MCP health, branch impact, native binding approval, three maintenance tabs and clipboard task')
     await wait(`!!document.querySelector('.knowledge-index')`)
     assert.deepEqual(await evaluate(`[...document.querySelectorAll('.knowledge-index button')].map(el=>el.innerText)`),['Development','Topic 1','Topic 2','Topic 10','Synthetic Redis ACL'])
     await click('Development','.knowledge-node');await click('Reference','.knowledge-node')
@@ -374,6 +407,13 @@ async function verifyKnowledge(){
     await layout('chinese-synthetic-knowledge-home')
     await verifyTask('zh-CN')
     await openProject()
+    await click('知识维护','.maintenance-open')
+    await wait(`!!document.querySelector('.maintenance-counts button')`)
+    assert.deepEqual(await evaluate(`[...document.querySelectorAll('.maintenance-tabs button')].map(b=>b.textContent)`),['健康检查','变更影响','维护记录'])
+    await layout('chinese-synthetic-knowledge-maintenance')
+    await click('变更影响','.maintenance-tabs button')
+    await wait(`document.querySelector('.maintenance-body')?.innerText.includes('src/sample/**')`)
+    await closeDialog()
     await click('Synthetic Redis ACL','.knowledge-node')
     await wait(`document.querySelector('.knowledge-content').innerText.includes('New synthetic remote revision')`)
     await evaluate(`document.querySelector('.knowledge-node[aria-current]').parentElement.querySelector('.knowledge-more').click()`)
@@ -387,6 +427,7 @@ async function verifyKnowledge(){
     const creation=await call(a,'create_module',{name:'Synthetic new project',repository:'synthetic/project',markdown:'Synthetic module guidance',reason:'Synthetic initialization',requestKey:'synthetic-module-setup'})
     assert.equal(creation.state,'awaiting_approval')
     await evaluate(`window.hostharbor.saveLanguage('en')`);await wait(`document.documentElement.lang==='en'`)
+    await wait(`[...document.querySelectorAll('aside nav button')].some(b=>b.textContent.trim()==='Approvals')`)
     await click('Approvals','aside nav button')
     await wait(`document.querySelector('.knowledge-write-panel')?.innerText.includes('Synthetic new project')`)
     await evaluate(`document.querySelector('.knowledge-write-panel button').click()`)
@@ -426,9 +467,9 @@ async function verify() {
     await wait(`document.documentElement.lang==='en'`)
     return require('./terminal-native.cjs')({ window, evaluate, wait, click, screenshot, pause })
   }
-  if(process.env.HOSTHARBOR_KNOWLEDGE_ONLY==='1'||process.env.HOSTHARBOR_ASSET_LAYOUT_ONLY==='1'||process.env.HOSTHARBOR_SERVER_LAYOUT_ONLY==='1'){
+  if(process.env.HOSTHARBOR_LAN_ONLY==='1'||process.env.HOSTHARBOR_KNOWLEDGE_ONLY==='1'||process.env.HOSTHARBOR_ASSET_LAYOUT_ONLY==='1'||process.env.HOSTHARBOR_SERVER_LAYOUT_ONLY==='1'){
     await evaluate(`(async()=>{const a=window.hostharbor;await a.setupSecurity({password:'synthetic-i18n-password',recovery:'synthetic-i18n-recovery'});await a.unlockVault('synthetic-i18n-password');await a.saveLanguage('en')})()`)
-    await wait(`document.documentElement.lang==='en'`);await pause(2200);if(process.env.HOSTHARBOR_KNOWLEDGE_ONLY==='1')await verifyKnowledge();else if(process.env.HOSTHARBOR_SERVER_LAYOUT_ONLY==='1')await verifyServerPagination();else await verifyAssets();return
+    await wait(`document.documentElement.lang==='en'`);await pause(2200);if(process.env.HOSTHARBOR_LAN_ONLY==='1')await require('./mcp-lan-native.cjs')({evaluate,wait,click});else if(process.env.HOSTHARBOR_KNOWLEDGE_ONLY==='1')await verifyKnowledge();else if(process.env.HOSTHARBOR_SERVER_LAYOUT_ONLY==='1')await verifyServerPagination();else await verifyAssets();return
   }
   if (phase === 'system-restart') {
     assert.equal(await evaluate(`document.documentElement.lang`), 'zh-CN')
