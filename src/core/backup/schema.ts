@@ -1,3 +1,5 @@
+import { knowledgePortableSchema } from '../../shared/knowledge'
+import { assetDocumentSchema } from '../../shared/assets'
 import { serverTagsSchema } from '../../shared/server-tags'
 import { z } from 'zod'
 import { inspectionChecks, inspectionDocumentSchema } from '../../shared/inspection'
@@ -13,6 +15,9 @@ const id = z.string().uuid()
 const dossier = z.object({ runId: id, collectedAt: z.number().int().nonnegative(), model: z.string().max(600), content: dossierSchema, corrections: dossierCorrectionsSchema.optional() }).strict()
 export const portableSchema = z.object({
   serverTags: serverTagsSchema.optional(),
+  knowledge:knowledgePortableSchema.optional(),
+  assets:z.array(assetDocumentSchema).max(1000).optional(),
+  assetTags:serverTagsSchema.optional(),
   proxies: proxyCatalogSchema.optional(),
   version: z.literal(1), createdAt: z.number().int().nonnegative(),
   credentials: z.array(credentialSchema.and(z.object({ id }))).max(2000),
@@ -27,6 +32,27 @@ export function validatePortable(raw: unknown): PortableBackup {
   const unique = (values: string[]) => new Set(values).size === values.length
   if (!unique([...credentials.keys(), ...servers.keys()]) || credentials.size !== p.credentials.length || servers.size !== p.servers.length || !unique(p.hosts.map(h => JSON.stringify([h.host, h.port])))) throw new AppError('BACKUP_INVALID')
   if(p.serverTags && Object.keys(p.serverTags.assignments).some(id=>!servers.has(id))) throw new AppError('BACKUP_INVALID')
+  const assetIds=new Set((p.assets??[]).map(asset=>asset.id)),assetTags=new Set(p.assetTags?.tags.map(tag=>tag.id)??[])
+  if(assetIds.size!==(p.assets?.length??0)||[...assetIds].some(id=>credentials.has(id)||servers.has(id))||p.assetTags&&Object.keys(p.assetTags.assignments).some(id=>!assetIds.has(id)))throw new AppError('BACKUP_INVALID')
+  for(const asset of p.assets??[])if(asset.tagIds.some(id=>!assetTags.has(id))||JSON.stringify([...asset.tagIds].sort())!==JSON.stringify([...(p.assetTags?.assignments[asset.id]??[])].sort()))throw new AppError('BACKUP_INVALID')
+  if(p.knowledge){
+    const modules=new Map(p.knowledge.modules.map(m=>[m.id,m])),docs=new Map(p.knowledge.documents.map(d=>[d.id,d]));
+    if(modules.size!==p.knowledge.modules.length||docs.size!==p.knowledge.documents.length||!unique([...modules.keys(),...docs.keys(),...credentials.keys(),...servers.keys(),...assetIds]))throw new AppError('BACKUP_INVALID')
+    const rules=p.knowledge.maintenance??[]
+    if(!unique(rules.map(r=>r.moduleId)))throw new AppError('BACKUP_INVALID')
+    for(const r of rules){
+      const ok=(id:string)=>docs.get(id)?.moduleId===r.moduleId&&docs.get(id)?.kind!=='folder'
+      if(!modules.has(r.moduleId)||!unique(r.bindings.map(b=>b.documentId))||r.bindings.some(b=>!ok(b.documentId)||b.dependsOn.some(d=>!ok(d)||d===b.documentId)))throw new AppError('BACKUP_INVALID')
+    }
+    for(const m of modules.values()){const entry=docs.get(m.entryId);if(!entry||entry.kind!=='entry'||entry.moduleId!==m.id||entry.parentId||entry.archived||entry.filename!=='INDEX.md'||entry.markdown.length>1000)throw new AppError('BACKUP_INVALID')}
+    const names=new Set<string>();
+    for(const d of docs.values()){
+      if(!modules.has(d.moduleId)||d.kind==='entry'&&modules.get(d.moduleId)!.entryId!==d.id)throw new AppError('BACKUP_INVALID');
+      if(d.kind==='document'&&(!d.filename.toLowerCase().endsWith('.md')||!d.summary)||d.kind==='folder'&&d.markdown)throw new AppError('BACKUP_INVALID')
+      let parent=d.parentId;const seen=new Set([d.id]);while(parent){const f=docs.get(parent);if(!f||f.kind!=='folder'||f.archived||f.moduleId!==d.moduleId||seen.has(parent))throw new AppError('BACKUP_INVALID');seen.add(parent);parent=f.parentId}
+      if(!d.archived){const key=JSON.stringify([d.moduleId,d.parentId,d.filename.toLowerCase()]);if(names.has(key))throw new AppError('BACKUP_INVALID');names.add(key)}
+    }
+  }
   const password = (i: string | null | undefined) => !!i && credentials.get(i)?.kind === 'password'
   const proxies = new Map((p.proxies ?? []).map(proxy=>[proxy.id,proxy]))
   if(proxies.size !== (p.proxies?.length??0) || [...proxies.keys()].some(id=>credentials.has(id)||servers.has(id))) throw new AppError('BACKUP_INVALID')

@@ -100,5 +100,11 @@
   "INSPECTION_EXCEPTION": "errors.INSPECTION_EXCEPTION",
   "PROXY_CHANGED": "proxies.changed",
   "PROXY_IN_USE": "proxies.inUse",
-  "PROXY_DUPLICATE": "proxies.duplicate"
+  "PROXY_DUPLICATE": "proxies.duplicate",
+  "ASSET_CHANGED": "errors.assetChanged",
+  "ASSET_LIMIT": "errors.assetLimit",
+  "KNOWLEDGE_CHANGED": "knowledge.changed",
+  "KNOWLEDGE_READ_REQUIRED": "knowledge.readRequired",
+  "KNOWLEDGE_CONFLICT": "knowledge.conflict",
+  "KNOWLEDGE_LIMIT": "knowledge.limit"
 }

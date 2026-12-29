@@ -1,3 +1,10 @@
+import { TerminalWorkspace } from './components/TerminalWorkspace'
+import { LockedPage } from './components/LockedPage'
+import { SquareTerminal } from 'lucide-react'
+import { MemorySettings } from './components/MemorySettings'
+import { KnowledgePage } from './components/KnowledgePage'
+import { BookOpen } from 'lucide-react'
+import { AssetsPage } from './components/AssetsPage'
 import { ToastProvider } from './components/Toast'
 import { ReportStyleSettings } from './components/ReportStyleSettings'
 import { InspectionsPage } from './components/InspectionsPage'
@@ -26,6 +33,9 @@ import './polish.css'
 const api = window.hostharbor
 const sections: { id: Section; label: string; description: string }[] = [
   { id: 'servers', get label() { return msg('navigation.servers') }, get description() { return msg('main.saveSshConnectionsVerifyHostFingerprintsAndTest') } },
+  { id: 'terminal', get label() { return msg('terminal.title') }, get description() { return msg('terminal.new') } },
+  { id:'knowledge',get label(){return msg('knowledge.title')},get description(){return msg('knowledge.workspace')} },
+  { id: 'assets', get label(){return msg('assets.title')},get description(){return msg('assets.workspace')} },
   { id: 'inspections', get label(){return msg('inspectionModule.title')},get description(){return msg('inspectionModule.workspace')} },
   { id: 'credentials', get label() { return msg('credentialsPage.credentials') }, get description() { return msg('main.manageReusablePasswordsAndPrivateKeysWithoutPlaintext') } },
   { id: 'connections', get label() { return msg('agentWorkspace.agentAccess') }, get description() { return msg('main.localAuthorization') } },
@@ -42,7 +52,13 @@ function App() {
   const [approvalNavigation, setApprovalNavigation] = useState<ApprovalNavigation | null>(null)
   const [reminder, setReminder] = useState<ApprovalReminder | null>(null)
   const [active, setActive] = useState<Section>('servers')
+  const knowledgeGuard = useRef<((work:()=>void)=>void) | null>(null)
+  function leavePage(work:()=>void) {
+    if (knowledgeGuard.current) knowledgeGuard.current(work)
+    else work()
+  }
   const [status, setStatus] = useState<AppStatus | null>(null)
+  const [launch, setLaunch] = useState<ServerRecord | null>(null)
   const [servers, setServers] = useState<ServerRecord[]>([])
   const [credentials, setCredentials] = useState<CredentialSummary[]>([])
   const [message, setMessage] = useState<{ error: boolean; text: string } | null>(null)
@@ -63,7 +79,7 @@ function App() {
 
 
   function clearPrivateView() {
-    setServers([]); setCredentials([])
+    setLaunch(null); setServers([]); setCredentials([])
   }
   async function refresh() {
     const epoch = generation.current
@@ -88,7 +104,7 @@ function App() {
     setStatus(old => old ? { ...old, vault: 'locked', backgroundMcp: false, lockRevision: old.lockRevision + 1 } : old)
   }), [])
   useEffect(() => {
-    const navigate = () => { void api.takeApprovalNavigation().then(result => { if (result.ok && result.value) { setApprovalNavigation(result.value); setActive('operations'); setReminder(null); setMessage(null) } }).catch(() => {}) }
+    const navigate = () => { void api.takeApprovalNavigation().then(result => { if (result.ok && result.value) { leavePage(()=>{setApprovalNavigation(result.value); setActive('operations'); setReminder(null); setMessage(null)}) } }).catch(() => {}) }
     const unsubscribe = api.onApprovalNavigation(navigate)
     const reminders = api.onApprovalReminder(value => setReminder(value))
     navigate()
@@ -99,12 +115,13 @@ function App() {
   return <div className="app-shell">
     <aside>
       <div className="brand"><img className="brand-icon" src={harborMark} alt="" /><img className="brand-wordmark" src={harborWordmark} alt="HostHarbor" /></div>
-      <nav aria-label={msg('main.mainNavigation')}>{sections.filter(item => item.id !== 'settings').map((item) => <button key={item.id} aria-current={active === item.id ? 'page' : undefined} onClick={() => { setActive(item.id); setMessage(null) }}>{item.id === 'connections' ? <Bot size={17} /> : item.id === 'operations' ? <Activity size={17} /> : item.id === 'servers' ? <Server size={17} /> : item.id === 'inspections' ? <ClipboardCheck size={17} /> : item.id === 'audit' ? <ScrollText size={17} /> : <KeyRound size={17} />}{item.label}{item.id === 'operations' && !!status?.pendingApprovals && <span className="approval-count" aria-label={msg('main.valuePendingApprovals', { value0: status.pendingApprovals })}>{status.pendingApprovals}</span>}</button>)}</nav>
-      <nav className="sidebar-footer" aria-label={msg('main.system')}><button aria-current={active === 'settings' ? 'page' : undefined} onClick={() => { setActive('settings'); setMessage(null) }}><Settings size={17} />{msg('aiSettings.settings')}</button></nav>
+      <nav aria-label={msg('main.mainNavigation')}>{sections.filter(item => item.id !== 'settings').map((item) => <button key={item.id} aria-current={active === item.id ? 'page' : undefined} onClick={() => { if(active!==item.id) leavePage(()=>{ setActive(item.id); setMessage(null) }) }}>{item.id === 'terminal' ? <SquareTerminal size={17}/> : item.id === 'connections' ? <Bot size={17} /> : item.id === 'operations' ? <Activity size={17} /> : item.id === 'servers' ? <Server size={17} /> : (item.id === 'assets'||item.id === 'knowledge') ? <BookOpen size={17} /> : item.id === 'inspections' ? <ClipboardCheck size={17} /> : item.id === 'audit' ? <ScrollText size={17} /> : <KeyRound size={17} />}{item.label}{item.id === 'operations' && !!status?.pendingApprovals && <span className="approval-count" aria-label={msg('main.valuePendingApprovals', { value0: status.pendingApprovals })}>{status.pendingApprovals}</span>}</button>)}</nav>
+      <nav className="sidebar-footer" aria-label={msg('main.system')}><button aria-current={active === 'settings' ? 'page' : undefined} onClick={() => leavePage(()=>{ setActive('settings'); setMessage(null) })}><Settings size={17} />{msg('aiSettings.settings')}</button></nav>
     </aside>
-    {unlocked && reminder && (status?.pendingApprovals ?? 0) > 0 && <div className="approval-reminder" role="status"><div><strong>{msg('main.newOperationsAwaitApproval')}</strong><span>{status?.pendingApprovals} {msg('main.pending')}</span></div><button onClick={() => { setActive('operations'); setApprovalNavigation({ sequence: Date.now(), operationId: reminder.operationId }); setReminder(null) }}>{msg('main.openApprovals')}</button><button aria-label={msg('main.dismissApprovalReminder')} onClick={() => setReminder(null)}>×</button></div>}
+    {unlocked && reminder && (status?.pendingApprovals ?? 0) > 0 && <div className="approval-reminder" role="status"><div><strong>{msg('main.newOperationsAwaitApproval')}</strong><span>{status?.pendingApprovals} {msg('main.pending')}</span></div><button onClick={() => leavePage(()=>{ setActive('operations'); setApprovalNavigation({ sequence: Date.now(), operationId: reminder.operationId }); setReminder(null) })}>{msg('main.openApprovals')}</button><button aria-label={msg('main.dismissApprovalReminder')} onClick={() => setReminder(null)}>×</button></div>}
     <main ref={mainPane} className={`credentials-main ${active}-main${!unlocked && active !== 'settings' ? ' locked-main' : ''}${(active === 'audit' || active === 'operations') && unlocked ? ' history-main' : ''}`}>
-      {!status ? <div className="app-loading" role="status">{msg('main.loadingLocalWorkspace')}</div> : active === 'audit' ? <HistoryPage status={status} onRefresh={refresh} onSetup={() => { setSettingsTab('security'); setActive('settings') }} /> : active === 'connections' || active === 'operations' ? <AgentWorkspace notificationTarget={approvalNavigation} onNotificationHandled={sequence => setApprovalNavigation(old => old?.sequence === sequence ? null : old)} kind={active} status={status} servers={servers} onRefresh={refresh} onSetup={() => { setSettingsTab('security'); setActive('settings') }} /> : active === 'settings' ? <SettingsLayout active={settingsTab} onSelect={setSettingsTab}>{settingsTab === 'reportStyle' ? <ReportStyleSettings /> : settingsTab === 'language' ? <LanguageSettings /> : settingsTab === 'notifications' ? <NotificationSettings /> : settingsTab === 'security' ? <SecuritySettings status={status} onRefresh={refresh} /> : settingsTab === 'ai' ? <AiSettings status={status} onRefresh={refresh} onSetup={() => setSettingsTab('security')} /> : settingsTab === 'backup' ? <BackupSettings status={status} onRefresh={refresh} onSetup={() => setSettingsTab('security')} /> : settingsTab === 'recordings' ? <RecordingSettings status={status} onRefresh={refresh} onSetup={() => setSettingsTab('security')} /> : <ApprovalSettings status={status} servers={servers} onRefresh={refresh} onSetup={() => setSettingsTab('security')} />}</SettingsLayout> : active === 'inspections' ? <InspectionsPage key={status.lockRevision} status={status} servers={servers} onRefresh={refresh} onSetup={()=>{setSettingsTab('security');setActive('settings')}}/> : active === 'credentials' ? <CredentialsPage status={status} credentials={credentials} servers={servers} busy={false} message={message} onDismissMessage={() => setMessage(null)} onRefresh={refresh} onSetup={() => { setSettingsTab('security'); setActive('settings') }} /> : <ServersPage status={status} credentials={credentials} servers={servers} message={message} onDismissMessage={() => setMessage(null)} onRefresh={refresh} onSetup={() => { setSettingsTab('security'); setActive('settings') }} />}
+      {unlocked && status.core === 'ready' && <TerminalWorkspace manage={() => setActive('servers')} key={status.lockRevision} visible={active === 'terminal'} servers={servers} launch={launch} consumed={() => setLaunch(null)}/>}
+      {active === 'terminal' && status ? (unlocked && status.core === 'ready' ? null : <LockedPage label="SSH" title={msg('terminal.title')} status={status} onRefresh={refresh} onSetup={() => { setSettingsTab('security'); setActive('settings') }}/>) : !status ? <div className="app-loading" role="status">{msg('main.loadingLocalWorkspace')}</div> : active === 'audit' ? <HistoryPage status={status} onRefresh={refresh} onSetup={() => { setSettingsTab('security'); setActive('settings') }} /> : active === 'connections' || active === 'operations' ? <AgentWorkspace notificationTarget={approvalNavigation} onNotificationHandled={sequence => setApprovalNavigation(old => old?.sequence === sequence ? null : old)} kind={active} status={status} servers={servers} onRefresh={refresh} onSetup={() => { setSettingsTab('security'); setActive('settings') }} /> : active === 'settings' ? <SettingsLayout active={settingsTab} onSelect={setSettingsTab}>{settingsTab === 'memory' ? <MemorySettings key={status.lockRevision} status={status} onRefresh={refresh} onSetup={() => setSettingsTab('security')} /> : settingsTab === 'reportStyle' ? <ReportStyleSettings /> : settingsTab === 'language' ? <LanguageSettings /> : settingsTab === 'notifications' ? <NotificationSettings /> : settingsTab === 'security' ? <SecuritySettings status={status} onRefresh={refresh} /> : settingsTab === 'ai' ? <AiSettings status={status} onRefresh={refresh} onSetup={() => setSettingsTab('security')} /> : settingsTab === 'backup' ? <BackupSettings status={status} onRefresh={refresh} onSetup={() => setSettingsTab('security')} /> : settingsTab === 'recordings' ? <RecordingSettings status={status} onRefresh={refresh} onSetup={() => setSettingsTab('security')} /> : <ApprovalSettings status={status} servers={servers} onRefresh={refresh} onSetup={() => setSettingsTab('security')} />}</SettingsLayout> : active === 'knowledge' ? <KnowledgePage guard={knowledgeGuard} key={status.lockRevision} status={status} onRefresh={refresh} onSetup={()=>{setSettingsTab('security');setActive('settings')}}/> : active === 'assets' ? <AssetsPage key={status.lockRevision} status={status} onRefresh={refresh} onSetup={()=>{setSettingsTab('security');setActive('settings')}}/> : active === 'inspections' ? <InspectionsPage key={status.lockRevision} status={status} servers={servers} onRefresh={refresh} onSetup={()=>{setSettingsTab('security');setActive('settings')}}/> : active === 'credentials' ? <CredentialsPage status={status} credentials={credentials} servers={servers} busy={false} message={message} onDismissMessage={() => setMessage(null)} onRefresh={refresh} onSetup={() => { setSettingsTab('security'); setActive('settings') }} /> : <ServersPage onTerminal={server => { setLaunch(server); setActive('terminal') }} status={status} credentials={credentials} servers={servers} message={message} onDismissMessage={() => setMessage(null)} onRefresh={refresh} onSetup={() => { setSettingsTab('security'); setActive('settings') }} />}
 
     </main>
   </div>

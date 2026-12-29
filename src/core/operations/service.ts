@@ -1,7 +1,13 @@
+import { activityPage, activityQuery } from './activity'
+import { terminalGroup, localTarget, type Activity } from '../../shared/activity'
+import type { AssetService } from '../assets/service'
+import type { KnowledgeService } from '../knowledge/service'
+import { TerminalSession } from './terminal'
+import { terminalRequest, type TerminalFrame } from '../../shared/terminal'
 import { ServerTagsService } from '../servers/tags'
 import { TransferDeadline } from '../files/deadlines'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
-import { RecordingStore } from '../recording/storage'
+import { RecordingStore, finishedSql } from '../recording/storage'
 import { PolicyService, evaluatePolicy, type PolicyChange } from '../policy/service'
 import { SecretFilter } from './redaction'
 import { StringDecoder } from 'node:string_decoder'
@@ -25,10 +31,10 @@ import { approvalLifetimeMs } from '../../shared/approval-timing'
 import type { QueryScope } from '../policy/query-args'
 import { parseQueryShell, QuerySyntaxError } from '../policy/query-shell'
 export { commandSchema } from '../../shared/mcp-tools'
-const profileSchema = z.object({ name: z.string().trim().min(1).max(100), serverIds: z.array(idSchema).min(1).max(100), mode: z.enum(['policy', 'confirm-each', 'time-limited']), expiresAt: z.number().int().safe().nullable() }).strict().refine(p => p.expiresAt !== null || p.mode !== 'time-limited')
+const profileSchema = z.object({ allowLan: z.boolean().default(false), moduleIds:z.array(idSchema).max(100).default([]),moduleWriteIds:z.array(idSchema).max(100).default([]),moduleCanCreate:z.boolean().default(false),knowledgeWriteRequiresApproval:z.boolean().default(true), name: z.string().trim().min(1).max(100), serverIds: z.array(idSchema).max(100),assetIds:z.array(idSchema).max(1000).default([]),assetWriteIds:z.array(idSchema).max(1000).default([]),assetCanCreate:z.boolean().default(false),assetWriteRequiresApproval:z.boolean().default(true), mode: z.enum(['policy', 'confirm-each', 'time-limited']), expiresAt: z.number().int().safe().nullable() }).strict().refine(p => (p.serverIds.length>0||p.assetIds.length>0||p.assetCanCreate||p.moduleCanCreate||p.moduleIds.length>0)&&p.moduleWriteIds.every(id=>p.moduleIds.includes(id))&&p.assetWriteIds.every(id=>p.assetIds.includes(id))&&(p.expiresAt !== null || p.mode !== 'time-limited'))
 const terminal = new Set<OperationState>(terminalOperationStates)
 type Row = { id: string; profileId: string; requestKey: string; state: OperationState; detail: Uint8Array; result: Uint8Array | null; createdAt: number; updatedAt: number; intentAt: number | null; errorCode: ErrorCode | null; outputBytes: number; replayClearedAt: number | null; replayClearReason: string | null; decidedAt: number | null; humanDecision: string | null }
-type Detail = Pick<Operation, 'input' | 'snapshot' | 'profileName' | 'serverName' | 'target' | 'dependencies' | 'routeServers' | 'decision'> & Pick<Operation, 'context' | 'profileRevision' | 'transfer'>
+type Detail = Pick<Operation, 'desktopTerminal' | 'input' | 'snapshot' | 'profileName' | 'serverName' | 'target' | 'dependencies' | 'routeServers' | 'decision'> & Pick<Operation, 'context' | 'profileRevision' | 'transfer'>
 const quote = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`
 // Both arguments are quoted independently. This requires a POSIX sh on the remote host.
 export function remoteCommand(input: CommandInput, marker: string): string {
@@ -71,6 +77,7 @@ export class OperationService {
   readonly recordings: RecordingStore
   readonly policy: PolicyService
   private readonly policyChanged = (change:PolicyChange) => {
+    if (change.globalPauseChanged) this.closeTerminals('POLICY_CHANGED')
     const affected=(profileId:string)=>change.profileId?profileId===change.profileId:!!change.globalPauseChanged||!this.policy.hasOverride(profileId)
     try {
       for(const [id,controller] of this.reviews)if(affected(this.row(id).profileId)){controller.abort();this.reviews.delete(id)}
@@ -81,6 +88,7 @@ export class OperationService {
   }
   private halted = false
   private readonly invalidate = (code: ErrorCode) => {
+    this.closeTerminals(code)
     this.abortReviews()
     try { this.db.prepare("UPDATE operations SET state='interrupted', errorCode=?, updatedAt=? WHERE state IN ('awaiting_approval','queued')").run(code, Date.now()) }
     catch { this.halted = true }
@@ -106,7 +114,7 @@ export class OperationService {
   }
   listProfiles(includeDesktop = false): AccessProfile[] {
     this.servers.assertUnlocked()
-    return this.db.prepare('SELECT id,name,serverIds,mode,expiresAt,revokedAt,deletedAt,createdAt,revision,(tokenSecret IS NOT NULL) AS hasSavedToken FROM profiles WHERE deletedAt IS NULL ORDER BY createdAt DESC,id').all().filter(row => includeDesktop || this.db.prepare('SELECT source FROM profiles WHERE id=?').get(row.id as string)?.source === 'mcp').map((row) => ({ ...row, approvalSource:this.policy.hasOverride(String(row.id))?'channel':'default', hasSavedToken: !!row.hasSavedToken, serverIds: JSON.parse(row.serverIds as string), revokedAt: row.revokedAt ?? undefined, deletedAt: row.deletedAt ?? undefined })) as unknown as AccessProfile[]
+    return this.db.prepare('SELECT id,name,allowLan,serverIds,moduleIds,moduleWriteIds,moduleCanCreate,knowledgeWriteRequiresApproval,assetIds,assetWriteIds,assetCanCreate,assetWriteRequiresApproval,mode,expiresAt,revokedAt,deletedAt,createdAt,revision,(tokenSecret IS NOT NULL) AS hasSavedToken FROM profiles WHERE deletedAt IS NULL ORDER BY createdAt DESC,id').all().filter(row => includeDesktop || this.db.prepare('SELECT source FROM profiles WHERE id=?').get(row.id as string)?.source === 'mcp').map((row) => ({ ...row, allowLan: row.allowLan === 1, approvalSource:this.policy.hasOverride(String(row.id))?'channel':'default', hasSavedToken: !!row.hasSavedToken, serverIds: JSON.parse(row.serverIds as string),moduleIds:JSON.parse(row.moduleIds as string),moduleWriteIds:JSON.parse(row.moduleWriteIds as string),moduleCanCreate:row.moduleCanCreate===1,knowledgeWriteRequiresApproval:!!row.knowledgeWriteRequiresApproval, assetIds:JSON.parse(row.assetIds as string),assetWriteIds:JSON.parse(row.assetWriteIds as string),assetCanCreate:!!row.assetCanCreate,assetWriteRequiresApproval:!!row.assetWriteRequiresApproval, revokedAt: row.revokedAt ?? undefined, deletedAt: row.deletedAt ?? undefined })) as unknown as AccessProfile[]
   }
   queryProfiles(raw: unknown): ProfilePage {
     this.servers.assertUnlocked()
@@ -116,8 +124,8 @@ export class OperationService {
     const where = `p.source='mcp' AND (${state}) AND (instr(lower(p.name),?)>0 OR EXISTS (SELECT 1 FROM json_each(p.serverIds) j JOIN servers s ON s.id=j.value WHERE instr(lower(s.name),?)>0 OR instr(lower(s.host),?)>0))`
     const total = Number(this.db.prepare(`SELECT count(*) AS n FROM profiles p WHERE ${where}`).get(query, query, query)!.n)
     const offset = Math.min(input.offset, Math.max(0, Math.ceil(total / input.pageSize) - 1) * input.pageSize)
-    const rows = this.db.prepare(`SELECT p.id,p.name,p.serverIds,p.mode,p.expiresAt,p.revokedAt,p.deletedAt,p.createdAt,p.revision,(p.tokenSecret IS NOT NULL) AS hasSavedToken FROM profiles p WHERE ${where} ORDER BY p.createdAt DESC,p.id LIMIT ? OFFSET ?`).all(query, query, query, input.pageSize, offset)
-    return { profiles: rows.map(row => ({ ...row, approvalSource:this.policy.hasOverride(String(row.id))?'channel':'default', serverIds: JSON.parse(row.serverIds as string), hasSavedToken: !!row.hasSavedToken, revokedAt: row.revokedAt ?? undefined, deletedAt: row.deletedAt ?? undefined })) as unknown as AccessProfile[], total, offset, pageSize: input.pageSize }
+    const rows = this.db.prepare(`SELECT p.id,p.name,p.allowLan,p.serverIds,p.moduleIds,p.moduleWriteIds,p.moduleCanCreate,p.knowledgeWriteRequiresApproval,p.assetIds,p.assetWriteIds,p.assetCanCreate,p.assetWriteRequiresApproval,p.mode,p.expiresAt,p.revokedAt,p.deletedAt,p.createdAt,p.revision,(p.tokenSecret IS NOT NULL) AS hasSavedToken FROM profiles p WHERE ${where} ORDER BY p.createdAt DESC,p.id LIMIT ? OFFSET ?`).all(query, query, query, input.pageSize, offset)
+    return { profiles: rows.map(row => ({ ...row, allowLan: row.allowLan === 1, approvalSource:this.policy.hasOverride(String(row.id))?'channel':'default', serverIds: JSON.parse(row.serverIds as string),moduleIds:JSON.parse(row.moduleIds as string),moduleWriteIds:JSON.parse(row.moduleWriteIds as string),moduleCanCreate:row.moduleCanCreate===1,knowledgeWriteRequiresApproval:!!row.knowledgeWriteRequiresApproval, assetIds:JSON.parse(row.assetIds as string),assetWriteIds:JSON.parse(row.assetWriteIds as string),assetCanCreate:!!row.assetCanCreate,assetWriteRequiresApproval:!!row.assetWriteRequiresApproval, hasSavedToken: !!row.hasSavedToken, revokedAt: row.revokedAt ?? undefined, deletedAt: row.deletedAt ?? undefined })) as unknown as AccessProfile[], total, offset, pageSize: input.pageSize }
   }
   deleteProfile(raw: unknown): void {
     this.servers.assertUnlocked()
@@ -137,9 +145,11 @@ export class OperationService {
     if (input.expiresAt !== null && (input.expiresAt <= now || input.expiresAt > now + 86400000 * 30 || (input.mode === 'time-limited' && input.expiresAt > now + 3600000))) throw new AppError('INVALID_INPUT')
     if (this.listProfiles().length >= 100) throw new AppError('OPERATION_LIMIT')
     for (const id of input.serverIds) if (!this.servers.store.getServer(id)?.credentialId) throw new AppError('CREDENTIAL_REQUIRED')
+    for(const id of input.assetIds)if(!this.db.prepare('SELECT id FROM asset_documents WHERE id=?').get(id))throw new AppError('NOT_FOUND')
+    this.validateModuleGrants(input.moduleIds,input.moduleWriteIds)
     const token = randomBytes(32).toString('base64url'), id = randomUUID()
-    const profile = { ...input, serverIds: [...new Set(input.serverIds)], id, createdAt: now, revision: 1, hasSavedToken: true }
-    this.db.prepare('INSERT INTO profiles(id,name,tokenHash,serverIds,mode,expiresAt,createdAt,tokenSecret) VALUES(?,?,?,?,?,?,?,?)').run(id, input.name, createHash('sha256').update(token).digest('hex'), JSON.stringify(profile.serverIds), input.mode, input.expiresAt, now, this.protect(`profile-token:${id}`, token))
+    const profile = { ...input, serverIds: [...new Set(input.serverIds)], assetIds:[...new Set(input.assetIds)],assetWriteIds:[...new Set(input.assetWriteIds)], id, createdAt: now, revision: 1, hasSavedToken: true }
+    this.db.prepare('INSERT INTO profiles(id,name,tokenHash,serverIds,mode,expiresAt,createdAt,tokenSecret,assetIds,assetWriteIds,assetCanCreate,assetWriteRequiresApproval,moduleIds,moduleWriteIds,moduleCanCreate,knowledgeWriteRequiresApproval,allowLan) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(id, input.name, createHash('sha256').update(token).digest('hex'), JSON.stringify(profile.serverIds), input.mode, input.expiresAt, now, this.protect(`profile-token:${id}`, token), JSON.stringify(profile.assetIds),JSON.stringify(profile.assetWriteIds),Number(input.assetCanCreate),Number(input.assetWriteRequiresApproval),JSON.stringify(input.moduleIds),JSON.stringify(input.moduleWriteIds),Number(input.moduleCanCreate),Number(input.knowledgeWriteRequiresApproval), Number(input.allowLan))
     return { profile, token }
   }
   private editableProfile(id: string, revision: number): AccessProfile {
@@ -150,6 +160,7 @@ export class OperationService {
     return profile
   }
   // Persist invalidation together with authorization changes. Never revive old requests.
+  readonly profileInvalidated = new Set<(id: string) => void>()
   private changeProfile(id: string, write: () => void): void {
     this.db.exec('BEGIN IMMEDIATE')
     try {
@@ -160,19 +171,28 @@ export class OperationService {
     try { for (const item of this.active.values()) if (item.profileId === id) item.cancel('ACCESS_DENIED') }
     catch { this.halted = true; throw new AppError('STORAGE_FAILED') }
     for (const browse of this.browsing.values()) if (browse.profileId === id) browse.cancel('ACCESS_DENIED')
+    for (const invalidate of this.profileInvalidated) invalidate(id)
     this.abortProfileReviews(id)
   }
   updateProfile(raw: unknown): AccessProfile {
-    const input = parse(z.object({ id: idSchema, revision: z.number().int().positive(), name: z.string().trim().min(1).max(100), serverIds: z.array(idSchema).min(1).max(100), expiresAt: z.number().int().safe().nullable() }).strict(), raw)
+    const input = parse(z.object({ id: idSchema, revision: z.number().int().positive(), allowLan: z.boolean().optional(), name: z.string().trim().min(1).max(100), serverIds: z.array(idSchema).max(100),moduleIds:z.array(idSchema).max(100).optional(),moduleWriteIds:z.array(idSchema).max(100).optional(),moduleCanCreate:z.boolean().optional(),knowledgeWriteRequiresApproval:z.boolean().optional(), assetIds:z.array(idSchema).max(1000).optional(),assetWriteIds:z.array(idSchema).max(1000).optional(),assetCanCreate:z.boolean().optional(),assetWriteRequiresApproval:z.boolean().optional(), expiresAt: z.number().int().safe().nullable() }).strict(), raw)
     const old = this.editableProfile(input.id, input.revision), now = Date.now()
     // Unchanged deadlines stay exact; editing the name never extends the grant.
     if (input.expiresAt !== old.expiresAt && input.expiresAt !== null && (input.expiresAt <= now || input.expiresAt > now + 30 * 86400000)) throw new AppError('INVALID_INPUT')
     for (const id of input.serverIds) if (!this.servers.store.getServer(id)?.credentialId) throw new AppError('CREDENTIAL_REQUIRED')
+    const assetIds=[...new Set(input.assetIds??old.assetIds??[])]
+    const assetWriteIds=[...new Set(input.assetWriteIds??old.assetWriteIds??[])],assetCanCreate=input.assetCanCreate??old.assetCanCreate??false,assetWriteRequiresApproval=input.assetWriteRequiresApproval??old.assetWriteRequiresApproval??true
+    if(assetWriteIds.some(id=>!assetIds.includes(id)))throw new AppError('INVALID_INPUT')
+    const moduleIds=[...new Set(input.moduleIds??old.moduleIds??[])],moduleWriteIds=[...new Set(input.moduleWriteIds??old.moduleWriteIds??[])],moduleCanCreate=input.moduleCanCreate??old.moduleCanCreate??false,knowledgeWriteRequiresApproval=input.knowledgeWriteRequiresApproval??old.knowledgeWriteRequiresApproval??true
+    this.validateModuleGrants(moduleIds,moduleWriteIds)
+    if(!input.serverIds.length&&!assetIds.length&&!assetCanCreate&&!moduleIds.length&&!moduleCanCreate)throw new AppError('INVALID_INPUT')
+    for(const id of assetIds)if(!this.db.prepare('SELECT id FROM asset_documents WHERE id=?').get(id))throw new AppError('NOT_FOUND')
     const serverIds = [...new Set(input.serverIds)]
-    if (old.name === input.name && JSON.stringify(old.serverIds) === JSON.stringify(serverIds) && old.expiresAt === input.expiresAt) return old
+    const allowLan = input.allowLan ?? old.allowLan ?? false
+    if (old.allowLan === allowLan && old.name === input.name && JSON.stringify(old.serverIds) === JSON.stringify(serverIds) && old.expiresAt === input.expiresAt && JSON.stringify(old.assetIds??[])===JSON.stringify(assetIds)&&JSON.stringify(old.assetWriteIds??[])===JSON.stringify(assetWriteIds)&&JSON.stringify(old.moduleIds??[])===JSON.stringify(moduleIds)&&JSON.stringify(old.moduleWriteIds??[])===JSON.stringify(moduleWriteIds)&&!!old.moduleCanCreate===moduleCanCreate&&(old.knowledgeWriteRequiresApproval??true)===knowledgeWriteRequiresApproval&&!!old.assetCanCreate===assetCanCreate&&(old.assetWriteRequiresApproval??true)===assetWriteRequiresApproval) return old
     this.changeProfile(input.id, () => {
       // All execution now follows global policy; editing upgrades legacy modes explicitly.
-      this.db.prepare("UPDATE profiles SET name=?,serverIds=?,expiresAt=?,mode='policy',revision=revision+1 WHERE id=? AND revision=?").run(input.name, JSON.stringify(serverIds), input.expiresAt, input.id, input.revision)
+      this.db.prepare("UPDATE profiles SET allowLan=?,name=?,serverIds=?,moduleIds=?,moduleWriteIds=?,moduleCanCreate=?,knowledgeWriteRequiresApproval=?,assetIds=?,assetWriteIds=?,assetCanCreate=?,assetWriteRequiresApproval=?,expiresAt=?,mode='policy',revision=revision+1 WHERE id=? AND revision=?").run(Number(allowLan), input.name, JSON.stringify(serverIds),JSON.stringify(moduleIds),JSON.stringify(moduleWriteIds),Number(moduleCanCreate),Number(knowledgeWriteRequiresApproval), JSON.stringify(assetIds),JSON.stringify(assetWriteIds),Number(assetCanCreate),Number(assetWriteRequiresApproval), input.expiresAt, input.id, input.revision)
     })
     return this.listProfiles().find(p => p.id === input.id)!
   }
@@ -185,7 +205,7 @@ export class OperationService {
       if (createHash('sha256').update(input.token).digest('hex') !== hash) throw new AppError('ACCESS_DENIED')
       this.db.prepare('UPDATE profiles SET tokenSecret=? WHERE id=? AND revision=?').run(this.protect(`profile-token:${profile.id}`, input.token), profile.id, input.revision)
     } else {
-      const token = randomBytes(32).toString('base64url')
+    const token = randomBytes(32).toString('base64url')
       const encrypted = this.protect(`profile-token:${profile.id}`, token)
       this.changeProfile(profile.id, () => {
         this.db.prepare('UPDATE profiles SET tokenHash=?,tokenSecret=?,revision=revision+1 WHERE id=? AND revision=?').run(createHash('sha256').update(token).digest('hex'), encrypted, profile.id, input.revision)
@@ -209,6 +229,7 @@ export class OperationService {
     this.db.prepare("UPDATE operations SET state='interrupted',errorCode='ACCESS_DENIED',updatedAt=? WHERE profileId=? AND state IN ('awaiting_approval','queued')").run(Date.now(), id)
     for (const item of this.active.values()) if (item.profileId === id) item.cancel('ACCESS_DENIED')
     for (const browse of this.browsing.values()) if (browse.profileId === id) browse.cancel('ACCESS_DENIED')
+    for (const invalidate of this.profileInvalidated) invalidate(id)
     this.abortProfileReviews(id)
   }
   invalidateFileAccess(profileId: string | undefined, serverId: string): void {
@@ -232,18 +253,43 @@ export class OperationService {
     this.db.prepare("UPDATE profiles SET revokedAt=? WHERE id=? AND source='desktop-ai'").run(Date.now(), id)
     for (const item of this.active.values()) if (item.profileId === id) item.cancel('ACCESS_DENIED')
   }
-  authenticate(token: string): string {
+  authenticate(token: string, lan = false): string {
     if (token.length !== 43) throw new AppError('ACCESS_DENIED')
-    const row = this.db.prepare('SELECT id,expiresAt,revokedAt,source FROM profiles WHERE tokenHash=?').get(createHash('sha256').update(token).digest('hex'))
-    if (!row || row.source !== 'mcp' || row.revokedAt || (row.expiresAt !== null && Number(row.expiresAt) <= Date.now())) throw new AppError('ACCESS_DENIED')
+    const row = this.db.prepare('SELECT id,expiresAt,revokedAt,source,allowLan FROM profiles WHERE tokenHash=?').get(createHash('sha256').update(token).digest('hex'))
+    if (!row || (lan && row.allowLan !== 1) || row.source !== 'mcp' || row.revokedAt || (row.expiresAt !== null && Number(row.expiresAt) <= Date.now())) throw new AppError('ACCESS_DENIED')
     return row.id as string
   }
   private profile(id: string, serverId?: string): AccessProfile {
     this.servers.assertUnlocked()
     const profile = this.listProfiles(true).find((p) => p.id === id)
-    if (!profile || !profileSchema.safeParse({ name: profile.name, serverIds: profile.serverIds, mode: profile.mode, expiresAt: profile.expiresAt }).success || profile.revokedAt || (profile.expiresAt !== null && profile.expiresAt <= Date.now()) || (serverId && !profile.serverIds.includes(serverId))) throw new AppError('ACCESS_DENIED')
+    if (!profile || !profileSchema.safeParse({ name: profile.name, serverIds: profile.serverIds,moduleIds:profile.moduleIds??[],moduleWriteIds:profile.moduleWriteIds??[],moduleCanCreate:profile.moduleCanCreate??false,knowledgeWriteRequiresApproval:profile.knowledgeWriteRequiresApproval??true, assetIds:profile.assetIds??[],assetWriteIds:profile.assetWriteIds??[],assetCanCreate:profile.assetCanCreate??false,assetWriteRequiresApproval:profile.assetWriteRequiresApproval??true, mode: profile.mode, expiresAt: profile.expiresAt }).success || profile.revokedAt || (profile.expiresAt !== null && profile.expiresAt <= Date.now()) || (serverId && !profile.serverIds.includes(serverId))) throw new AppError('ACCESS_DENIED')
     return profile
   }
+  private validateModuleGrants(ids:string[],writes:string[]){if(writes.some(id=>!ids.includes(id)))throw new AppError('INVALID_INPUT');for(const id of ids)if(!this.db.prepare("SELECT id FROM knowledge_records WHERE kind='module' AND id=?").get(id))throw new AppError('NOT_FOUND')}
+  // Called inside the desktop module deletion transaction, including revoked profiles.
+  removeModuleGrants(moduleId: string) {
+    this.servers.assertUnlocked()
+    const update = this.db.prepare('UPDATE profiles SET moduleIds=?, moduleWriteIds=?, revision=revision+1 WHERE id=?')
+    for (const row of this.db.prepare('SELECT id,moduleIds,moduleWriteIds FROM profiles').all()) {
+      const reads: string[] = JSON.parse(String(row.moduleIds))
+      const writes: string[] = JSON.parse(String(row.moduleWriteIds))
+      if (!reads.includes(moduleId) && !writes.includes(moduleId)) continue
+      update.run(JSON.stringify(reads.filter(id => id !== moduleId)), JSON.stringify(writes.filter(id => id !== moduleId)), row.id)
+    }
+  }
+  knowledgeScope(profileId:string){const p=this.profile(profileId);return {name:p.name,revision:p.revision,expiresAt:p.expiresAt,moduleIds:p.moduleIds??[],moduleWriteIds:p.moduleWriteIds??[],canCreate:!!p.moduleCanCreate,requiresApproval:p.knowledgeWriteRequiresApproval??true}}
+  // Only called inside the transaction which inserts this newly allocated module.
+  grantCreatedModule(profileId:string, moduleId:string) {
+    const p = this.profile(profileId)
+    if (!p.moduleCanCreate) throw new AppError('ACCESS_DENIED')
+    const reads = [...(p.moduleIds ?? []), moduleId], writes = [...(p.moduleWriteIds ?? []), moduleId]
+    if (reads.length > 100 || writes.length > 100) throw new AppError('KNOWLEDGE_LIMIT')
+    const result = this.db.prepare('UPDATE profiles SET moduleIds=?,moduleWriteIds=?,revision=revision+1 WHERE id=? AND revision=?')
+      .run(JSON.stringify(reads), JSON.stringify(writes), p.id, p.revision)
+    if (result.changes !== 1) throw new AppError('PROFILE_CONFLICT')
+  }
+  assetScope(profileId:string){const profile=this.profile(profileId);return {name:profile.name,assetIds:profile.assetIds??[],assetWriteIds:profile.assetWriteIds??[],assetCanCreate:profile.assetCanCreate??false,assetWriteRequiresApproval:profile.assetWriteRequiresApproval??true,revision:profile.revision}}
+  grantCreatedAsset(profileId:string,id:string){const p=this.profile(profileId);if(!p.assetCanCreate)throw new AppError('ACCESS_DENIED');const ids=[...new Set([...(p.assetIds??[]),id])],writes=[...new Set([...(p.assetWriteIds??[]),id])];if(ids.length>1000||writes.length>1000)throw new AppError('OPERATION_LIMIT');this.db.prepare('UPDATE profiles SET assetIds=?,assetWriteIds=?,revision=revision+1 WHERE id=? AND revision=?').run(JSON.stringify(ids),JSON.stringify(writes),p.id,p.revision)}
   assertServerAccess(profileId: string, serverId: string): void { this.profile(profileId, serverId) }
   findRequest(profileId: string, requestKey: string): { operation: Operation; context: unknown } | null {
     this.profile(profileId)
@@ -276,6 +322,86 @@ export class OperationService {
     const hosts = list.map((s) => { const host = this.servers.store.getHost(s.host, s.port); if (!host) throw new AppError('HOST_KEY_REQUIRED'); return { host: s.host, port: s.port, key: Buffer.from(host.key).toString('base64') } })
     return { snapshot: createHash('sha256').update(JSON.stringify({ list, dependencies, hosts })).digest('hex'), routeServers: list, target: server, dependencies }
   }
+  recentTerminalServers(): string[] {
+    this.servers.assertUnlocked()
+    const available = new Set(this.servers.listServers().filter(s => s.credentialId).map(s => s.id))
+    const ids = new Set<string>()
+    if (!available.size) return []
+    // Read only desktop terminal history. A nonzero shell exit is still a visit.
+    const rows = this.db.prepare(`SELECT id, detail FROM operations
+      WHERE profileId=? AND intentAt IS NOT NULL AND
+        (state IN ('running','succeeded') OR result IS NOT NULL OR
+          (state='unknown' AND errorCode IN ('CANCEL_REQUESTED','VAULT_LOCKED','POLICY_CHANGED')))
+      ORDER BY createdAt DESC, id DESC`).iterate(terminalGroup)
+    for (const row of rows) {
+      const detail = this.reveal<Detail>(row.id + ':detail', row.detail as Uint8Array)
+      const id = detail.input.serverId
+      if (detail.desktopTerminal && detail.snapshot !== 'desktop-local' && available.has(id)) ids.add(id)
+      if (ids.size >= Math.min(5, available.size)) break
+    }
+    return [...ids]
+  }
+  private sessions = new Map<string, TerminalSession>()
+  private terminalOperations = new Map<string, TerminalSession>()
+  closeTerminals(code: ErrorCode = 'VAULT_LOCKED') {
+    for (const session of this.sessions.values()) session.close(code)
+  }
+  // Only the authenticated desktop RPC supplies the revision guard. The audit
+  // group is not a profiles row and can never be used to authenticate over MCP.
+  async terminal(raw: unknown, desktopGuard: () => void): Promise<TerminalFrame> {
+    desktopGuard()
+    this.servers.assertUnlocked()
+    const request = parse(terminalRequest, raw)
+    const existing = this.sessions.get(request.id)
+    if (request.action !== 'open' && request.action !== 'local') {
+      if (!existing) return { state: 'closed' }
+      return existing.handle(request)
+    }
+    if (existing || this.sessions.size >= 12 || this.halted ||
+        Number(this.db.prepare('SELECT COUNT(*) AS count FROM operations').get()!.count) >= 10000) throw new AppError('OPERATION_LIMIT')
+    const local = request.action === 'local'
+    // Reserved audit identity only. No server or access profile is registered.
+    const serverId = local ? localTarget : request.serverId
+    const snapshot = local ? {
+      snapshot: 'desktop-local', dependencies: [], routeServers: [],
+      target: { id: serverId, name: 'Local', host: '', port: 0, username: '', credentialId: null,
+        route: { type: 'direct' as const }, revision: 1, createdAt: Date.now() },
+    } : this.snapshot(serverId)
+    if (!local && snapshot.target.revision !== request.revision) throw new AppError('CONFIG_CHANGED')
+    const authorize = () => {
+      desktopGuard()
+      const policy = this.policy.get()
+      if (policy.denyExecution || policy.mode === 'paused' || policy.forceApproval) throw new AppError('ACCESS_DENIED')
+      if (!local && this.snapshot(serverId).snapshot !== snapshot.snapshot) throw new AppError('CONFIG_CHANGED')
+    }
+    authorize()
+    const id = randomUUID(), now = Date.now()
+    const detail: Detail = {
+      ...snapshot, desktopTerminal: true, profileName: local ? 'Desktop Shell' : 'Desktop SSH', serverName: snapshot.target.name,
+      input: { serverId, requestKey: id, command: local ? 'Local · PTY' : 'SSH · PTY', cwd: '', timeoutMs: 0, connectTimeoutMs: 15000 },
+    }
+    this.db.prepare("INSERT INTO operations(id,profileId,requestKey,state,detail,createdAt,updatedAt) VALUES(?,?,?,'connecting',?,?,?)")
+      .run(id, terminalGroup, id, this.protect(id + ':detail', detail), now, now)
+    const session = new TerminalSession(request, desktopGuard, () => this.sessions.delete(request.id))
+    this.sessions.set(request.id, session)
+    this.terminalOperations.set(id, session)
+    let sent = false
+    void session.run(this.servers, () => {
+      authorize()
+      const changed = this.db.prepare("UPDATE operations SET state='dispatching',intentAt=?,updatedAt=? WHERE id=? AND state='connecting'").run(Date.now(), Date.now(), id)
+      if (changed.changes !== 1) throw new AppError('STORAGE_FAILED')
+      sent = true
+    }, () => this.state(id, 'running'), (code, exit) => {
+      this.terminalOperations.delete(id)
+      try {
+        if (exit !== undefined) this.db.prepare('UPDATE operations SET result=? WHERE id=?').run(this.protect(id + ':result', { exitCode: exit }), id)
+        this.state(id, code || exit === undefined ? (sent ? 'unknown' : 'failed') : exit === 0 ? 'succeeded' : 'failed', code)
+      }
+      catch { this.halted = true }
+    })
+    return { state: 'connecting' }
+  }
+
   async browseFiles(profileId: string, input: FileBrowseInput): Promise<FileBrowseResult> {
     const profile = this.profile(profileId, input.serverId), snapshot = this.snapshot(input.serverId).snapshot, policyRevision = JSON.stringify(this.policy.effective(profileId))
     if (this.policy.effective(profileId).mode === 'paused') throw new AppError('FILE_BROWSE_PAUSED')
@@ -567,7 +693,9 @@ export class OperationService {
     const operation = this.get(id, owner)
     if (terminal.has(operation.state)) return operation
     this.reviews.get(id)?.abort()
-    if (this.active.has(id)) this.active.get(id)!.cancel('CANCEL_REQUESTED')
+    const session = this.terminalOperations.get(id)
+    if (session) session.close()
+    else if (this.active.has(id)) this.active.get(id)!.cancel('CANCEL_REQUESTED')
     else this.state(id, 'denied', 'CANCEL_REQUESTED')
     return this.get(id, owner)
   }
@@ -592,6 +720,29 @@ export class OperationService {
     else if (operation.state !== 'awaiting_approval' && !hasMore && guidance.nextAction !== 'inspect' && guidance.nextAction !== 'stop') guidance = { ...guidance, nextAction: 'poll', pollAfterMs: 2000, resume: { tool: 'get_operation', arguments: { id } }, message: '当前没有更多已保存的输出，但本地采集尚未结束。按 pollAfterMs 查询原操作状态，之后从 nextCursor 续读；不要连续空页轮询或重新执行命令。' }
     return { chunks, nextCursor, hasMore, outputComplete, outputAvailability: cleared ? 'cleared' : 'retained', state: operation.state, replayClearedAt: operation.replayClearedAt, agentGuidance: guidance }
   }
+  private historyOptions(views: Operation[]) {
+    return {
+      servers: [...new Map([...views.map(o => ({ id: o.serverId, name: o.serverName })), ...this.servers.listServers().map(s => ({ id: s.id, name: s.name }))].map(s => [s.id, s])).values()],
+      profiles: [...new Map([...views.map(o => ({ id: o.profileId, name: o.profileName })), ...this.listProfiles(true).map(p => ({ id: p.id, name: p.name }))].map(p => [p.id, p])).values()],
+    }
+  }
+
+  activity(raw: unknown, assets: AssetService, knowledge: KnowledgeService) {
+    this.servers.assertUnlocked()
+    const q = activityQuery(raw)
+    this.expirePending()
+    this.recordings.maintain()
+    const active = q.stateGroup === 'active'
+    const sql = `SELECT * FROM operations WHERE state ${active ? 'NOT IN' : 'IN'} ${finishedSql} ORDER BY createdAt DESC,id DESC`
+    const views = (this.db.prepare(sql).all() as Row[]).map(r => this.view(r))
+    const rows: Activity[] = views.map(item => ({
+      kind: item.desktopTerminal ? 'terminal' : item.transfer ? 'file' : 'command', item
+    }))
+    for (const item of assets.activityWrites(active)) rows.push({ kind: 'asset', item })
+    for (const item of knowledge.activityRequests(active)) rows.push({ kind: 'knowledge', item })
+    return activityPage(rows, q, this.historyOptions(views))
+  }
+
   history(raw: unknown) {
     this.servers.assertUnlocked(); this.expirePending(); this.recordings.maintain()
     const input = parse(z.object({ kind: z.literal('file-transfer').optional(), transferDirection: z.enum(['upload', 'download']).optional(), serverId: idSchema.optional(), profileId: idSchema.optional(), state: z.enum(['awaiting_approval','queued','connecting','dispatching','running','succeeded','failed','denied','interrupted','unknown','expired']).optional(), stateGroup: z.enum(['active', 'terminal']).optional(), since: z.number().int().nonnegative().optional(), until: z.number().int().nonnegative().optional(), search: z.string().max(200).optional(), offset: z.number().int().min(0).max(10000).default(0), pageSize: z.union([z.literal(20), z.literal(50), z.literal(100)]).default(50), includeOptions: z.boolean().optional() }).strict().refine(q => q.since === undefined || q.until === undefined || q.since <= q.until), raw)
@@ -599,10 +750,7 @@ export class OperationService {
     const rowMatches = (r: Pick<Row, 'profileId' | 'state' | 'createdAt'>) => (!input.profileId || r.profileId === input.profileId) && (!input.state || r.state === input.state) && (!input.stateGroup || (input.stateGroup === 'terminal' ? terminal.has(r.state) : !terminal.has(r.state))) && (input.since === undefined || r.createdAt >= input.since) && (input.until === undefined || r.createdAt <= input.until)
     const views = (input.includeOptions ? rows : rows.filter(rowMatches)).map(r => this.view(r))
     const matching = views.filter(o => (!input.kind || !!o.transfer && ['upload', 'download'].includes(o.transfer.request.direction)) && (!input.transferDirection || o.transfer?.request.direction === input.transferDirection) && (!input.includeOptions || rowMatches(o)) && (!input.serverId || o.serverId === input.serverId) && (!input.search || `${o.input.command} ${o.serverName} ${o.profileName}`.toLocaleLowerCase().includes(input.search.toLocaleLowerCase())))
-    const options = input.includeOptions ? {
-      servers: [...new Map([...views.map(o => ({ id: o.serverId, name: o.serverName })), ...this.servers.listServers().map(s => ({ id: s.id, name: s.name }))].map(s => [s.id, s])).values()],
-      profiles: [...new Map([...views.map(o => ({ id: o.profileId, name: o.profileName })), ...this.listProfiles(true).map(p => ({ id: p.id, name: p.name }))].map(p => [p.id, p])).values()],
-    } : undefined
+    const options = input.includeOptions ? this.historyOptions(views) : undefined
     return { operations: matching.slice(input.offset, input.offset + input.pageSize), total: matching.length, offset: input.offset, pageSize: input.pageSize, ...(options ? { options } : {}) }
   }
 

@@ -1,5 +1,5 @@
 import type { ServerTags } from './server-tags'
-export type Section = 'servers' | 'inspections' | 'credentials' | 'connections' | 'operations' | 'audit' | 'settings'
+export type Section = 'servers' | 'terminal' | 'knowledge' | 'assets' | 'inspections' | 'credentials' | 'connections' | 'operations' | 'audit' | 'settings'
 import type { Result } from './errors'
 
 export interface AppStatus {
@@ -23,6 +23,23 @@ export interface ApprovalReminder { sequence: number; count: number; operationId
 export interface ApprovalNavigation { operationId?: string; sequence: number }
 
 export interface HostHarborApi {
+  recentTerminalServers(): Promise<Result<string[]>>
+  terminal(request: import('./terminal').TerminalRequest): Promise<Result<import('./terminal').TerminalFrame>>
+  queryAssets(input:import('./assets').AssetListInput):Promise<Result<import('./assets').AssetPage>>
+  getAsset(id:string):Promise<Result<import('./assets').AssetDocument>>
+  saveAsset(input:import('./assets').AssetSave):Promise<Result<import('./assets').AssetDocument>>
+  deleteAsset(input:{id:string;revision:number}):Promise<Result<void>>
+  getAssetTags():Promise<Result<ServerTags>>
+  saveAssetTags(input:ServerTags):Promise<Result<ServerTags>>
+  copyKnowledgeTask(moduleId?:string): Promise<Result<void>>
+  knowledge(input: import('./knowledge-api').KnowledgeCommand): Promise<Result<unknown>>
+  listAssetWrites():Promise<Result<import('./assets').AssetWriteRequest[]>>
+  getAssetWriteReview(id:string):Promise<Result<import('./assets').AssetWriteReview>>
+  decideAssetWrite(input:{id:string;approve:boolean}):Promise<Result<import('./assets').AssetWriteRequest>>
+  getAssetVersions(id:string):Promise<Result<import('./assets').AssetVersion[]>>
+  restoreAssetVersion(input:{id:string;revision:number;fromRevision:number}):Promise<Result<import('./assets').AssetDocument>>
+  getAssetReads(id:string):Promise<Result<import('./assets').AssetReadEvent[]>>
+
   ignoreInspectionFinding(input: import('zod').z.input<typeof import('./inspection').inspectionIgnoreSchema>):Promise<Result<import('./inspection').InspectionReport>>
   draftInspectionException(input: import('zod').z.input<typeof import('./inspection').inspectionExceptionDraftSchema>):Promise<Result<import('./inspection').InspectionExceptionDraft>>
   saveInspectionException(input: import('zod').z.input<typeof import('./inspection').inspectionExceptionSaveSchema>):Promise<Result<import('./inspection').InspectionReport>>
@@ -72,6 +89,7 @@ export interface HostHarborApi {
   saveAiProvider(input: AiProviderInput): Promise<Result<AiSettings>>
   removeAiProvider(input: { revision: number; provider: AiProtocol }): Promise<Result<AiSettings>>
   listAiModels(input: AiConnectionInput): Promise<Result<AiModelList>>
+  queryActivity(input: import('./activity').ActivityQuery): Promise<Result<import('./activity').ActivityPage>>
   queryHistory(input: HistoryQuery): Promise<Result<HistoryPage>>
   getOperation(id: string): Promise<Result<Operation>>
   getRecordingStorage(): Promise<Result<RecordingStorage>>
@@ -95,7 +113,7 @@ export interface HostHarborApi {
   copyMcpInstallation(id: string): Promise<Result<void>>
   revokeProfile(id: string): Promise<Result<void>>
   mcpStatus(): Promise<Result<McpStatus>>
-  startMcp(): Promise<Result<McpStatus>>
+  startMcp(bind?: '127.0.0.1' | '0.0.0.0'): Promise<Result<McpStatus>>
   stopMcp(): Promise<Result<void>>
   listOperations(): Promise<Result<Operation[]>>
   decideOperation(input: { id: string; approve: boolean }): Promise<Result<void>>
@@ -181,13 +199,13 @@ export type AuthorizationDecision =
   | { outcome: 'approval-required'; grantId: string }
   | { outcome: 'allow'; grantId: string }
 
-export interface ProfileInput { name: string; serverIds: string[]; mode: 'policy' | 'confirm-each' | 'time-limited'; expiresAt: number | null }
-export interface ProfileUpdate { id: string; revision: number; name: string; serverIds: string[]; expiresAt: number | null }
+export interface ProfileInput { allowLan?: boolean; moduleIds?:string[];moduleWriteIds?:string[];moduleCanCreate?:boolean;knowledgeWriteRequiresApproval?:boolean; assetWriteIds?:string[];assetCanCreate?:boolean;assetWriteRequiresApproval?:boolean; assetIds?:string[]; name: string; serverIds: string[]; mode: 'policy' | 'confirm-each' | 'time-limited'; expiresAt: number | null }
+export interface ProfileUpdate { allowLan?: boolean; moduleIds?:string[];moduleWriteIds?:string[];moduleCanCreate?:boolean;knowledgeWriteRequiresApproval?:boolean; assetWriteIds?:string[];assetCanCreate?:boolean;assetWriteRequiresApproval?:boolean; assetIds?:string[]; id: string; revision: number; name: string; serverIds: string[]; expiresAt: number | null }
 export type ProfileStatus = 'active' | 'expired' | 'revoked' | 'deleted'
 export interface ProfileQuery { query?: string; status?: ProfileStatus | 'available' | 'all'; offset?: number; pageSize?: number }
 export interface ProfilePage { profiles: AccessProfile[]; total: number; offset: number; pageSize: number }
 export interface AccessProfile extends ProfileInput { approvalSource?:'default'|'channel'; id: string; createdAt: number; revokedAt?: number; revision: number; hasSavedToken: boolean; deletedAt?: number }
-export interface McpStatus { running: boolean; url: string | null }
+export interface McpStatus { lanUrls?: string[]; running: boolean; url: string | null }
 export interface CommandInput { elevation?: 'sudo'; serverId: string; requestKey: string; command: string; cwd: string; timeoutMs: number; connectTimeoutMs: number }
 export type OperationState = 'awaiting_approval' | 'queued' | 'connecting' | 'dispatching' | 'running' | 'succeeded' | 'failed' | 'denied' | 'interrupted' | 'unknown' | 'expired'
 export interface OperationGuidance {
@@ -200,6 +218,7 @@ export interface OperationGuidance {
   message: string
 }
 export interface Operation {
+  desktopTerminal?: true
   transfer?: import('./files').TransferSpec
   fileResult?: import('./files').TransferResult
   agentGuidance?: OperationGuidance

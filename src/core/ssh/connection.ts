@@ -9,6 +9,8 @@ type Resource = { destroy(): unknown }
 // One lifetime and deadline for TCP, proxy negotiation, both SSH handshakes and forwarding.
 export class ConnectionScope {
   readonly controller = new AbortController()
+  // Opt in only for desktop PTYs, including any jump connection in this scope.
+  interactive = false
   private resources: Resource[] = []
   private closed = false
   private readonly timer: ReturnType<typeof setTimeout>
@@ -42,7 +44,7 @@ export async function authenticate(scope: ConnectionScope, server: ServerRecord,
       scope.fail(challengeError() ?? new AppError(code))
     })
     client.on('close', () => scope.fail(challengeError() ?? new AppError('CONNECTION_FAILED')))
-    try { client.connect({ host: server.host, port: server.port, username: server.username, ...secret, sock, readyTimeout: scope.remaining, tryKeyboard: false, agentForward: false, hostVerifier: verify }) }
+    try { client.connect({ host: server.host, port: server.port, username: server.username, ...secret, sock, ...(scope.interactive ? { keepaliveInterval: 15000, keepaliveCountMax: 3 } : {}), readyTimeout: scope.remaining, tryKeyboard: false, agentForward: false, hostVerifier: verify }) }
     catch { reject(new AppError('CONNECTION_FAILED')) }
   })
   try { return await scope.wait(result) }

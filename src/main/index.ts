@@ -1,3 +1,4 @@
+import { knowledgeSetupTask } from './knowledge-setup-task'
 import { ReportStyleSettingsStore } from './report-style-settings'
 import { DesktopInspectionReports } from './inspection-report-files'
 import { pathToFileURL } from 'node:url'
@@ -45,6 +46,10 @@ function createWindow(): void {
   window.webContents.session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false))
   window.on('focus', () => approvalNotifications?.refreshBadge())
   window.webContents.once('did-finish-load', () => approvalNotifications?.refreshBadge())
+  window.webContents.on('render-process-gone', () => { void lockVault().catch(() => {}) })
+  window.webContents.on('did-start-navigation', (_event, _url, inPlace, mainFrame) => {
+    if (mainFrame && !inPlace) void core.call('closeTerminals').catch(() => {})
+  })
   window.on('closed', () => { window = null; void lockVault().catch(() => {}) })
   if (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) void window.loadURL(process.env.ELECTRON_RENDERER_URL)
   else void window.loadFile(join(__dirname, '../renderer/index.html'))
@@ -99,6 +104,14 @@ else {
       return { backgroundMcp: state.backgroundMcp, pendingApprovals: state.pendingApprovals, version: app.getVersion(), core: core.state, vault: revision !== security.lockRevision ? 'locked' : state.vault === 'not-configured' && keys.mode !== 'not-configured' ? 'locked' : state.vault, lockRevision: security.lockRevision, security: keys.mode, mcp: state.mcp.running ? 'running' : 'stopped' }
     })
     const handlers: Record<string, (payload: unknown) => Promise<unknown>> = {
+      'knowledge:copy-task': async payload => {
+        if(payload!==undefined&&(typeof payload!=='string'||!(/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(payload))))throw new AppError('INVALID_INPUT')
+        const revision = security.lockRevision
+        const state = await core.call<{ vault: AppStatus['vault'] }>('status')
+        if (state.vault !== 'unlocked' || revision !== security.lockRevision) throw new AppError('VAULT_LOCKED')
+        await clipboard.writeText(knowledgeSetupTask(payload))
+      },
+      'knowledge:command': p=>core.call('knowledge',p),
       'inspection:ignore': p => core.call('ignoreInspectionFinding',p),
       'inspection:draft-exception': p => core.call('draftInspectionException',p),
       'inspection:save-exception': p => core.call('saveInspectionException',p),
@@ -124,6 +137,8 @@ else {
         language.save(payload)
         return syncLanguage(true)
       },
+      'terminal:recent': () => core.call('recentTerminalServers'),
+      'terminal:session': p => core.call('terminal', p),
       'files:browse': p => core.call('browseFiles', p),
       'files:workspace': p => core.call('fileWorkspace', p),
       'files:access': p => core.call('getFileAccess', p),
@@ -151,7 +166,7 @@ else {
       'profiles:token': payload => core.call('prepareProfileToken', payload),
       'profiles:list': () => core.call('listProfiles'), 'profiles:create': (payload) => core.call('createProfile', payload),
       'profiles:revoke': (payload) => core.call('revokeProfile', payload), 'mcp:status': () => core.call('mcpStatus'),
-      'mcp:start': () => core.call('startMcp'), 'mcp:stop': () => core.call('stopMcp'),
+      'mcp:start': payload => core.call('startMcp', payload), 'mcp:stop': () => core.call('stopMcp'),
       'applications:list': p => core.call('listApplications', p), 'applications:save': p => core.call('saveApplication', p),
       'applications:delete': p => core.call('deleteApplication', p),
       'dossier:edit': p => core.call('editServerDossier', p),
@@ -160,6 +175,7 @@ else {
       'ai:probe': (p) => core.call('testAiTools', p),
       'ai:get': () => core.call('getAiSettings'), 'ai:save': (p) => core.call('saveAiProvider', p),
       'ai:remove': (p) => core.call('removeAiProvider', p), 'ai:models': (p) => core.call('listAiModels', p),
+      'activity:query': p => core.call('queryActivity', p),
       'history:query': (p) => core.call('queryHistory', p), 'history:get': (p) => core.call('getOperation', p),
       'recordings:status': () => core.call('getRecordingStorage'), 'recordings:settings': (p) => core.call('saveRecordingSettings', p),
       'recordings:clean': () => core.call('cleanRecordings'), 'recordings:clear': (p) => core.call('clearOperationOutput', p),
@@ -172,6 +188,11 @@ else {
       'security:setup': (payload) => security.setup(payload), 'vault:unlock': async (payload) => { idleLock?.reset(); await security.unlock(payload, true); idleLock?.reset() },
       'security:password': (payload) => security.changePassword(payload), 'security:reset': (payload) => security.resetPassword(payload),
       'security:recovery': (payload) => security.changeRecovery(payload), 'vault:lock': () => lockVault(),
+      'assets:writes': () => core.call('listAssetWrites'), 'assets:write-review': p => core.call('getAssetWriteReview',p), 'assets:write-decide': p => core.call('decideAssetWrite',p),
+      'assets:versions': p => core.call('getAssetVersions',p), 'assets:restore': p => core.call('restoreAssetVersion',p),
+      'assets:list': p => core.call('queryAssets',p), 'assets:get': p => core.call('getAsset',p),
+      'assets:save': p => core.call('saveAsset',p), 'assets:delete': p => core.call('deleteAsset',p),
+      'assets:tags:get': () => core.call('getAssetTags'), 'assets:tags:save': p => core.call('saveAssetTags',p), 'assets:reads': p => core.call('getAssetReads',p),
       'servers:tags:get': () => core.call('getServerTags'), 'servers:tags:save': payload => core.call('saveServerTags', payload),
       'proxies:list': () => core.call('listProxies'), 'proxies:save': p => core.call('saveProxy',p), 'proxies:delete': p => core.call('deleteProxy',p),
       'servers:list': () => core.call('listServers'), 'servers:save': (payload) => core.call('saveServer', payload),

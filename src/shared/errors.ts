@@ -64,7 +64,7 @@ export const messages = {
   POLICY_CONFLICT: '策略已被更新，请重新加载后编辑。',
   PROFILE_CONFLICT: '接入已被更新，请关闭编辑窗口后重试。',
   PROFILE_TOKEN_REQUIRED: '旧接入未保存可导出的 Token，请填入原 Token 或重新生成。',
-  ACCESS_DENIED: '接入授权不存在、已过期、已撤销或不包含此服务器。',
+  ACCESS_DENIED: '当前接入无权访问此资源或执行此操作，请检查接入有效期、授权范围及全局策略。',
   HOST_KEY_REQUIRED: '请先在服务器页面测试连接并核对主机指纹。',
   OPERATION_LIMIT: '已达到任务、输出或存储限额，请稍后再试。',
   OPERATION_STATE: '操作状态已变化，请刷新后重试。',
@@ -87,6 +87,8 @@ export const messages = {
   NOT_FOUND: '记录不存在，可能已经删除。',
   ROUTE_INVALID: '连接路径不可用。SSH 跳板必须是另一台已绑定凭证的直连服务器。',
   SERVER_IN_USE: '这台服务器仍被用作 SSH 跳板，请先修改关联服务器的连接路径。',
+  ASSET_CHANGED: '资产文档已变化，请重新打开后重试。',
+  ASSET_LIMIT: '资产文档数量已达上限。',
   PROXY_CHANGED: '代理已变化，请重新打开。',
   PROXY_IN_USE: '代理正在使用，请先修改关联服务器的连接路径。',
   PROXY_DUPLICATE: '代理名称已存在。',
@@ -98,6 +100,10 @@ export const messages = {
   CHALLENGE_EXPIRED: '指纹确认已过期或连接配置已修改，请重新测试连接。',
   CONFIG_CHANGED: '连接配置已修改，本次测试已取消，请重新测试。',
   AUTH_FAILED: 'SSH 认证失败，请检查用户名及凭证。',
+  KNOWLEDGE_CHANGED: '知识内容或目录已变化，请重新读取并合并修改。',
+  KNOWLEDGE_READ_REQUIRED: '请完整读取当前版本后再提交替换。',
+  KNOWLEDGE_CONFLICT: '目录名称冲突、父目录不可用或操作不适用于此项目。',
+  KNOWLEDGE_LIMIT: '知识库容量或请求数量已达到上限。',
   CONNECTION_FAILED: '无法连接服务器，请检查地址、端口、网络或 VPN。',
   CONNECTION_TIMEOUT: '连接超时，请检查网络和服务器状态。',
   INVALID_PRIVATE_KEY: '私钥格式或私钥口令不正确。',
@@ -108,10 +114,10 @@ export const messages = {
 
 export type ErrorCode = keyof typeof messages
 export class AppError extends Error {
-  constructor(public readonly code: ErrorCode) { super(messages[code]) }
+  constructor(public readonly code: ErrorCode, public readonly recovery?: {currentRevision?:number;currentStructureRevision?:number;nextAction:'reload_and_merge'|'reload_index'}) { super(messages[code]) }
 }
-export type Result<T> = { ok: true; value: T } | { ok: false; error: { code: ErrorCode; message: string } }
+export type Result<T> = { ok: true; value: T } | { ok: false; error: { code: ErrorCode; message: string; currentRevision?:number;currentStructureRevision?:number;nextAction?:string } }
 export function failure(error: unknown): Result<never> {
   const code = error instanceof AppError ? error.code : 'INTERNAL'
-  return { ok: false, error: { code, message: messages[code] } }
+  return { ok: false, error: { code, message: messages[code], ...(error instanceof AppError?error.recovery:{}) } }
 }

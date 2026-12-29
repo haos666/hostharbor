@@ -39,13 +39,14 @@ describe('authenticated loopback MCP transport', () => {
     const client = await connect(access.token)
     expect(client.getInstructions()).toBe(mcpInstructions)
     const publishedTools = (await client.listTools()).tools
-    expect(publishedTools.map((t) => t.name).sort()).toEqual(['cancel_operation', 'download_file', 'get_file_access', 'get_operation', 'list_remote_files', 'list_servers', 'read_output', 'start_command', 'upload_file'])
+    expect(publishedTools.map((t) => t.name).sort()).toEqual(['analyze_knowledge_changes','check_module_health','get_maintenance_state','record_knowledge_review','cancel_operation', 'change_module_structure', 'create_module', 'edit_module_document', 'get_module_section', 'recall_memory', 'get_module_document', 'get_module_index', 'get_module_write', 'list_module_versions', 'list_modules', 'save_module_document', 'search_module', 'download_file', 'get_asset', 'get_file_access', 'get_operation', 'list_assets', 'list_remote_files', 'list_servers', 'read_output', 'save_asset', 'start_command', 'upload_file'].sort())
     const servers = unpack(await client.callTool({ name: 'list_servers', arguments: {} }))
     const discoveryMetadata = JSON.stringify({ instructions: client.getInstructions(), tools: publishedTools })
     for (const server of servers) for (const value of [server.id, server.name, server.host, server.username]) expect(discoveryMetadata).not.toContain(value)
     expect(servers[0].id).toBe(targetId); expect(JSON.stringify(servers)).not.toContain('credential')
     const args = { serverId: targetId, requestKey: 'sdk-idempotent', command: 'fixture command', cwd: '/fixture' }
     const op = unpack(await client.callTool({ name: 'start_command', arguments: args })) as Operation
+    expect(operations.get(op.id).profileName).toBe(access.profile.name)
     expect(op.state).toBe('awaiting_approval'); expect(remote.sessions).toBe(0)
     expect(op.agentGuidance?.approvalWaitUntil).toBe(access.profile.expiresAt)
     expect(op.agentGuidance?.approvalExpiresAt).toBe(access.profile.expiresAt)
@@ -67,7 +68,7 @@ describe('authenticated loopback MCP transport', () => {
     expect((await fetch(endpoint + '?token=synthetic', { method: 'POST', headers })).status).toBe(404)
     expect((await fetch(endpoint.replace('/mcp', '/credentials'), { method: 'POST', headers })).status).toBe(404)
     expect((await fetch(endpoint, { headers })).status).toBe(405)
-    expect((await fetch(endpoint, { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' }, body: ' '.repeat(65537) })).status).toBe(413)
+    expect((await fetch(endpoint, { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' }, body: ' '.repeat(1048577) })).status).toBe(413)
   })
   it('pages completed synthetic SSH output over MCP using exact resume arguments without another execution', async () => {
     const client=await connect(access.token), sessions=remote.sessions

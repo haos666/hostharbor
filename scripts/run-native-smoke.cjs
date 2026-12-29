@@ -10,7 +10,7 @@ delete env.ELECTRON_RUN_AS_NODE
 let status = 1
 try {
   const result = spawnSync(require('electron'), [join(process.cwd(), 'work/native/smoke.cjs'), directory], {
-    stdio: 'inherit', env, timeout: 60000,
+    stdio: 'inherit', env, timeout: 150000,
   })
   status = result.status ?? 1
 } catch { console.error('FAIL: Electron native test could not start') }

@@ -9,6 +9,11 @@ for (const path of paths) {
   const id = `${pkg.name}@${pkg.version}`
   if (entries.has(id)) continue
   const files = readdirSync(path).filter(file => /^(licen[cs]e|copying|copyright|notice)([.-]|$)/i.test(file) && statSync(join(path, file)).isFile())
+  // The 3.0.6 npm archive omits https://github.com/bvaughn/react-resizable-panels/blob/3.0.6/LICENSE
+  if (!files.length && id === 'react-resizable-panels@3.0.6') {
+    entries.set(id, '## ' + id + '\n\nLicense: MIT\n\n### LICENSE\n\n```text\n' + readFileSync(join(root,'resources/licenses/react-resizable-panels-3.0.6.LICENSE'),'utf8').trim() + '\n```')
+    continue
+  }
   if (!files.length) throw new Error(`Review missing license text: ${id}`)
   const license = pkg.license ?? pkg.licenses?.map(item => item.type).join(' OR ')
   if (typeof license !== 'string' || !license) throw new Error(`Review missing license identifier: ${id}`)

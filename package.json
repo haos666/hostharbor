@@ -1,6 +1,6 @@
 {
   "name": "hostharbor",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "description": "Desktop SSH credential manager with controlled local MCP access, monitoring, audit and replay.",
   "type": "module",
@@ -9,14 +9,17 @@
     "node": "^24.15.0 || >=26.0.0"
   },
   "scripts": {
-    "dev": "electron-vite dev",
+    "postinstall": "node scripts/prepare-pty.cjs",
+    "knowledge:build": "node scripts/build-knowledge.mjs",
+    "dev": "npm run knowledge:build && electron-vite dev",
     "start": "electron-vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:knowledge-scale": "HOSTHARBOR_SCALE=1 vitest run tests/knowledge-capacity.test.ts --reporter=verbose --disableConsoleIntercept",
     "test:native": "vite build --config scripts/native-smoke.config.ts && node scripts/run-native-smoke.cjs",
     "test:i18n-native": "npm run build && node scripts/i18n-native-smoke.cjs",
-    "build": "npm run typecheck && electron-vite build",
-    "check": "npm run typecheck && npm test && electron-vite build",
+    "build": "npm run typecheck && npm run knowledge:build && electron-vite build",
+    "check": "npm run typecheck && npm test && npm run knowledge:build && electron-vite build",
     "dist:dir": "npm run build && npm run licenses:build && electron-builder --dir",
     "dist:mac": "npm run build && npm run licenses:build && electron-builder --mac dmg zip --arm64 --x64 --publish never",
     "dist:win": "npm run build && electron-builder --win",
@@ -42,7 +45,13 @@
       "THIRD_PARTY_NOTICES.md"
     ],
     "asar": true,
+    "asarUnpack": ["node_modules/node-pty/{build/Release,prebuilds/darwin-*}/{spawn-helper,pty.node}"],
     "mac": {
+      "identity": "-",
+      "hardenedRuntime": false,
+      "extendInfo": {
+        "NSLocalNetworkUsageDescription": "HostHarbor connects to the local-network servers you configure using SSH and SFTP."
+      },
       "target": [
         "dmg",
         "zip"
@@ -62,6 +71,7 @@
       "allowToChangeInstallationDirectory": true
     },
     "extraResources": [
+      { "from": "work/knowledge-runtime", "to": "knowledge-runtime", "filter": ["worker.cjs", "embed"] },
       {
         "from": "node_modules/electron/dist/LICENSE",
         "to": "licenses/Electron-LICENSE"
@@ -74,9 +84,14 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.1",
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/addon-search": "^0.16.0",
+    "@xterm/xterm": "^6.0.0",
     "lucide-react": "^1.59.0",
+    "node-pty": "^1.1.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "react-resizable-panels": "^3.0.6",
     "socks": "^2.8.10",
     "ssh2": "^1.17.0",
     "zod": "^4.6.7"
