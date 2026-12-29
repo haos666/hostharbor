@@ -48,7 +48,7 @@ pre, code, dd { overflow-wrap: anywhere; }
 .connections-workspace > .mcp-tabs { flex-shrink: 0; margin-bottom: 18px; }
 .connections-workspace > [role=tabpanel] { flex: 1; min-height: 0; min-width: 0; width: 100%; }
 .access-panel { overflow: auto; overscroll-behavior: contain; padding-right: 2px; }
-.mcp-service { padding: 18px 20px; border-radius: 10px; }
+.mcp-service { padding: 16px 20px; gap: 12px 24px; flex-wrap: wrap; border-radius: 10px; }
 .mcp-service p { margin-bottom: 0; font-size: 12px; overflow-wrap: anywhere; }
 .agent-hint { font-size: 12px; line-height: 1.8; }
 .agent-row { padding: 16px 18px; border-radius: 0; gap: 16px; }
@@ -239,9 +239,15 @@ html[data-focus-method=keyboard] :is(.credential-search, .mcp-tool-search) input
 @container settings-panel (max-width: 410px) { .policy-modes { grid-template-columns: 1fr; } .language-setting { flex-direction: column; align-items: stretch; } .language-setting select { flex: 0 0 auto; width: 100%; } }
 @media (max-width: 1100px) { .settings-layout { grid-template-columns: 150px minmax(0, 1fr); gap: 18px; } }
 /* English labels need their own column budget; narrow windows scroll inside the table. */
-.mcp-service .mcp-bind { margin: 12px 0 0 18px; }
-.mcp-service p { user-select: text; }
-.mcp-service > button { flex-shrink: 0; }
+.mcp-service-info { min-width: 0; }
+.mcp-service-heading { font-size: 14px; line-height: 20px; }
+.mcp-service-info p { margin-top: 4px; line-height: 18px; user-select: text; }
+.mcp-service-actions { display: flex; align-items: center; gap: 18px; margin-left: auto; }
+.mcp-service-actions button { flex: none; }
+.mcp-service .mcp-bind { display: inline-flex; flex-direction: row; align-items: center; gap: 8px; min-height: 34px; margin: 0; line-height: 18px; color: #b9cdc4; cursor: pointer; }
+.mcp-bind input[type=checkbox] { flex: none; width: 15px; height: 15px; margin: 0; padding: 0; accent-color: var(--accent); cursor: inherit; }
+.mcp-bind:hover, .mcp-bind:has(:checked) { color: #e0f1ea; }
+.mcp-bind:has(:disabled) { cursor: default; opacity: .65; }
 .operation-query-table th:nth-child(3) { width: 126px; }
 .compact-operation-query .operation-query-table { min-width: 986px; }
 .compact-operation-query .operation-query-table .operation-approval,

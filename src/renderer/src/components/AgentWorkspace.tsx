@@ -145,20 +145,25 @@ export function AgentWorkspace({ notificationTarget, onNotificationHandled, kind
     {error&&!creating&&!editing&&!tokenSetup&&!token&&!deletingProfile&&!revoke&&!selected&&<Toast message={error} error onDismiss={()=>setError(null)}/>}
     {kind === 'connections' && connectionTab === 'tools' ? <McpToolBrowser /> : !unlocked ? <div role="tabpanel" id="mcp-access-panel" aria-labelledby="mcp-access-tab"><UnlockGate status={status} onRefresh={onRefresh} onSetup={onSetup} /></div> : kind === 'connections' ? <div className="access-panel" role="tabpanel" id="mcp-access-panel" aria-labelledby="mcp-access-tab">
       <div className="mcp-service">
-        <div>
+        <div className="mcp-service-info">
           <div className="mcp-service-heading"><span className={`mcp-dot ${mcp.running ? 'on' : ''}`} />
             <strong>{msg(mcp.lanUrls ? 'lan.running' : mcp.running ? 'agentWorkspace.localServiceIsRunning' : 'agentWorkspace.localServiceIsStopped')}</strong>
           </div>
           <p>{mcp.url ?? 'http://127.0.0.1:43821/mcp'}</p>
           {mcp.lanUrls?.map(url => <p key={url}>{url}</p>)}
           {mcp.lanUrls?.length === 0 && <p>{msg('lan.noAddress')}</p>}
-          {!mcp.running && <label className="agent-check mcp-bind"><input type="checkbox" disabled={busy} checked={startLan} onChange={e => setStartLan(e.target.checked)} />{msg('lan.listen')}</label>}
         </div>
-        <button className={mcp.running ? 'credential-secondary' : 'credential-primary'} disabled={busy} onClick={() => void run(async () => {
-          if (mcp.running) unwrap(await api.stopMcp())
-          else unwrap(await api.startMcp(startLan ? '0.0.0.0' : '127.0.0.1'))
-          setStartLan(false)
-        })}>{msg(mcp.running ? 'agentWorkspace.stopService' : 'agentWorkspace.startService')}</button>
+        <div className="mcp-service-actions">
+          {!mcp.running && <label className="mcp-bind">
+            <input type="checkbox" disabled={busy} checked={startLan} onChange={e => setStartLan(e.target.checked)} />
+            <span>{msg('lan.listen')}</span>
+          </label>}
+          <button className={mcp.running ? 'credential-secondary' : 'credential-primary'} disabled={busy} onClick={() => void run(async () => {
+            if (mcp.running) unwrap(await api.stopMcp())
+            else unwrap(await api.startMcp(startLan ? '0.0.0.0' : '127.0.0.1'))
+            setStartLan(false)
+          })}>{msg(mcp.running ? 'agentWorkspace.stopService' : 'agentWorkspace.startService')}</button>
+        </div>
       </div>
       {(mcp.running ? mcp.lanUrls : startLan) && <p className="asset-exposure-warning">{msg('lan.warning')}</p>}
       <p className="agent-hint">{msg('agentWorkspace.copyTheInstallationConfigurationToYourLocalAgent')}</p>

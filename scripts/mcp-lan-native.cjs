@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict')
 
-module.exports = async function verifyLan({ evaluate, wait, click }) {
+module.exports = async function verifyLan({ evaluate, wait, click, window, screenshot }) {
   const ssh = require('ssh2')
   const server = new ssh.Server({hostKeys: [ssh.utils.generateKeyPairSync('ecdsa', {bits: 256}).private]}, client => {
     client.on('error', () => {}).on('authentication', context => context.accept())
@@ -17,7 +17,39 @@ module.exports = async function verifyLan({ evaluate, wait, click }) {
   await click('Agent access', 'aside nav button')
   await wait(`!!document.querySelector('.mcp-bind input')`)
   assert.equal(await evaluate(`document.querySelector('.mcp-bind input').checked`), false)
-  await evaluate(`document.querySelector('.mcp-bind input').click()`)
+  async function aligned(stopped) {
+    const result = await evaluate(`(() => {
+      const box = selector => document.querySelector(selector).getBoundingClientRect()
+      const center = rect => rect.y + rect.height / 2
+      const card = box('.mcp-service'), info = box('.mcp-service-info'), button = box('.mcp-service-actions button')
+      if (card.height > 90 || Math.abs(center(info) - center(button)) > 1 || info.right >= button.left) return 'service alignment'
+      if (${stopped}) {
+        const input = box('.mcp-bind input'), label = box('.mcp-bind span')
+        if (input.width > 18 || input.right >= label.left || label.right >= button.left || input.left <= info.right ||
+            Math.abs(center(input) - center(label)) > 1 || Math.abs(center(label) - center(button)) > 1) return 'LAN option alignment'
+      }
+      return 'ok'
+    })()`)
+    assert.equal(result, 'ok')
+  }
+  for (const [width, height, lang] of [[1240, 840, 'zh-CN'], [960, 650, 'zh-CN'], [960, 650, 'en']]) {
+    window.setContentSize(width, height)
+    await evaluate(`window.hostharbor.saveLanguage('${lang}')`)
+    await wait(`document.documentElement.lang === '${lang}' && window.innerWidth === ${width}`)
+    await aligned(true)
+    await screenshot('mcp-stopped-' + lang + '-' + width)
+  }
+  await click('Start service', '.mcp-service button')
+  await wait(`!!document.querySelector('.mcp-dot.on')`)
+  await aligned(false)
+  assert.equal(await evaluate(`window.hostharbor.mcpStatus().then(r => !!r.value.lanUrls)`), false)
+  await screenshot('mcp-local-running')
+  await click('Stop service', '.mcp-service button')
+  await wait(`!!document.querySelector('.mcp-bind input')`)
+  await evaluate(`document.querySelector('.mcp-bind span').click()`)
+  await wait(`document.querySelector('.mcp-bind input').checked && !!document.querySelector('.asset-exposure-warning')`)
+  await aligned(true)
+  await screenshot('mcp-lan-selected')
   await click('Start service', '.mcp-service button')
   await wait(`document.querySelector('.mcp-service').innerText.includes('LAN service running')`)
   await click('Create access')

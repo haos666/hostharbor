@@ -469,7 +469,7 @@ async function verify() {
   }
   if(process.env.HOSTHARBOR_LAN_ONLY==='1'||process.env.HOSTHARBOR_KNOWLEDGE_ONLY==='1'||process.env.HOSTHARBOR_ASSET_LAYOUT_ONLY==='1'||process.env.HOSTHARBOR_SERVER_LAYOUT_ONLY==='1'){
     await evaluate(`(async()=>{const a=window.hostharbor;await a.setupSecurity({password:'synthetic-i18n-password',recovery:'synthetic-i18n-recovery'});await a.unlockVault('synthetic-i18n-password');await a.saveLanguage('en')})()`)
-    await wait(`document.documentElement.lang==='en'`);await pause(2200);if(process.env.HOSTHARBOR_LAN_ONLY==='1')await require('./mcp-lan-native.cjs')({evaluate,wait,click});else if(process.env.HOSTHARBOR_KNOWLEDGE_ONLY==='1')await verifyKnowledge();else if(process.env.HOSTHARBOR_SERVER_LAYOUT_ONLY==='1')await verifyServerPagination();else await verifyAssets();return
+    await wait(`document.documentElement.lang==='en'`);await pause(2200);if(process.env.HOSTHARBOR_LAN_ONLY==='1')await require('./mcp-lan-native.cjs')({evaluate,wait,click,window,screenshot});else if(process.env.HOSTHARBOR_KNOWLEDGE_ONLY==='1')await verifyKnowledge();else if(process.env.HOSTHARBOR_SERVER_LAYOUT_ONLY==='1')await verifyServerPagination();else await verifyAssets();return
   }
   if (phase === 'system-restart') {
     assert.equal(await evaluate(`document.documentElement.lang`), 'zh-CN')
