@@ -536,3 +536,4 @@ Start new feature and internationalization branches from current `origin/main`. 
 
 - [x] 服务状态与地址放左侧，局域网复选框、选项文字和开关按钮在右侧居中对齐。保留默认仅本机、局域网风险提示和逐接入授权。
 - [x] npm run check 通过 1,124 项，2 项跳过。隔离 macOS arm64 原生测试检查中文 1240 和 960、英文 960 宽度下控件位置、点击文字勾选、默认仅本机启动、关闭与局域网接入授权和来源展示。修复包已验签并校验 ZIP。
+- [x] 665059a 已合入知识库分支并在本机原位重启。旧包、修复包和数据库归档至 work/app-archives.noindex/mcp-ui-20261229-1630/。安装 ASAR 与修复包一致，签名和 schema21 完整性通过，重启后 MCP 未监听。
