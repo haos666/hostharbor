@@ -15,6 +15,7 @@ export class TerminalSession {
   private bytes = 0
   private state: TerminalFrame['state'] = 'connecting'
   private error?: ErrorCode
+  private exitCode?: number
   private lease?: NodeJS.Timeout
   private writing = false
   private disposed = false
@@ -37,7 +38,6 @@ export class TerminalSession {
   }
   async run(servers: ServerService, dispatch: () => void, running: () => void, finish: (code?: ErrorCode, exit?: number) => void) {
     this.renew()
-    let exit: number | undefined
     let timeout: NodeJS.Timeout | undefined
     try {
       await servers.withConnection(this.size.serverId, async (client, scope) => {
@@ -59,14 +59,17 @@ export class TerminalSession {
               stream.setWindow(this.size.rows, this.size.cols, 0, 0)
               stream.on('data', this.receive)
               stream.stderr.on('data', this.receive)
-              stream.once('exit', (code: number | null) => { if (typeof code === 'number') exit = code })
+              stream.once('exit', (code: number | null) => { if (typeof code === 'number') this.exitCode = code })
               stream.once('close', () => resolve())
               this.state = 'connected'
               this.pending?.()
             } catch (error) { reject(error) }
           })
         }))
-      }, true, 15000, scope => { this.stop = code => scope.fail(new AppError(code)) })
+      }, true, 15000, scope => {
+        scope.interactive = true
+        this.stop = code => scope.fail(new AppError(code))
+      })
     } catch (error) {
       this.error = error instanceof AppError ? error.code : 'CONNECTION_FAILED'
     } finally {
@@ -74,13 +77,15 @@ export class TerminalSession {
       this.channel = undefined
       this.stop = undefined
       this.state = 'closed'
-      finish(this.error, exit)
+      finish(this.error, this.exitCode)
       this.pending?.()
     }
   }
   close(code: ErrorCode = 'CANCEL_REQUESTED') {
     clearTimeout(this.lease)
+    if (this.disposed) return
     this.disposed = true
+    this.error = code
     this.chunks = []
     this.bytes = 0
     this.remove()
@@ -103,15 +108,18 @@ export class TerminalSession {
         })
       }
       this.check()
-      if (this.disposed) return { state: 'closed' }
+      if (this.disposed) return { state: 'closed', error: this.error }
       this.announced = this.state === 'connected'
       const data = this.bytes ? new Uint8Array(Buffer.concat(this.chunks, this.bytes)) : undefined
       this.chunks = []
       this.bytes = 0
       this.channel?.resume()
       this.channel?.stderr.resume()
-      if (this.state === 'closed') this.close()
-      return { state: this.state, data, error: this.error }
+      if (this.state === 'closed') {
+        clearTimeout(this.lease)
+        this.remove()
+      }
+      return { state: this.state, data, error: this.error, exitCode: this.exitCode }
     }
     if (input.action === 'resize') {
       this.size.cols = input.cols

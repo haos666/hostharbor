@@ -48,13 +48,13 @@ export function TerminalPane({ server, focused, activate, close }: {
       if (!response.ok) throw response.error
       return response.value
     }
-    function stop(error?: TerminalFrame['error']) {
+    function stop(error?: TerminalFrame['error'], exitCode?: number) {
       if (stopped) return
       stopped = true
       term.options.disableStdin = true
       paste.current = ''
       setConfirm(false)
-      setStatus({ state: 'closed', error })
+      setStatus({ state: 'closed', error, exitCode })
       if (started) void send({ action: 'close', id }).catch(() => {})
     }
     const fail = (e: { code?: TerminalFrame['error'] }) => stop(e?.code ?? 'CORE_UNAVAILABLE')
@@ -85,7 +85,7 @@ export function TerminalPane({ server, focused, activate, close }: {
           setStatus({ state: 'connected' })
         }
         if (frame.data?.length) await new Promise<void>(resolve => term.write(frame.data!, resolve))
-        if (frame.state === 'closed') stop(frame.error)
+        if (frame.state === 'closed') stop(frame.error, frame.exitCode)
       }
     }
     const resize = new ResizeObserver(() => {
@@ -99,7 +99,7 @@ export function TerminalPane({ server, focused, activate, close }: {
       e.preventDefault()
       e.stopImmediatePropagation()
       if (term.options.disableStdin || !text) return
-      if (/[\r\n\x1b]/.test(text) || text.length > 60000) {
+      if (/[\x00-\x1f\x7f-\x9f\u2028\u2029]/.test(text) || text.length > 60000) {
         paste.current = text.length <= 60000 ? text : ''
         setConfirm(true)
       } else term.paste(text)
@@ -161,8 +161,9 @@ export function TerminalPane({ server, focused, activate, close }: {
       <button onClick={dismissPaste}>{msg('terminal.cancel')}</button>
     </div>}
     {status.state === 'closed' && <div className="pty-notice">
-      <span>{status.error ? errorText({ code: status.error }) : msg('terminal.closed')} {msg('terminal.unknown')}</span>
-      <button onClick={() => setAttempt(n => n + 1)}><RotateCw size={14}/>{msg('terminal.retry')}</button>
+      <span>{status.error ? errorText({ code: status.error }) : status.exitCode !== undefined
+        ? msg('terminal.exit', { code: status.exitCode }) : msg('terminal.closed') + ' ' + msg('terminal.unknown')}</span>
+      <button onClick={() => { setFinding(false); setAttempt(n => n + 1) }}><RotateCw size={14}/>{msg('terminal.retry')}</button>
     </div>}
   </div>
 }

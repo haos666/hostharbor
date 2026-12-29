@@ -483,3 +483,10 @@ Start new feature and internationalization branches from current `origin/main`. 
 - [x] npm run check 通过，1,099 项通过、2 项跳过。合成 SSH 覆盖 PTY、大小调整、UTF-8、突发输出、过期目标、审计、全局限制和锁定。npm run licenses:build 通过。
 - [x] HOSTHARBOR_TERMINAL_ONLY=1 node scripts/i18n-native-smoke.cjs 在隔离数据目录通过。覆盖最小窗口下服务器入口、空格对齐、中文输入、多行粘贴取消、切页、分屏、多标签、关闭窗格和锁定释放。
 - [ ] 待知识库分支独立提交后合并并复跑验收。下次发布批次统一补 GitHub Issue 和 PR，验收范围包括人工会话与 MCP 隔离、非正常退出标记、交互程序及双架构打包。
+
+### 2026-12-29 · 终端补充回归
+
+- [x] npm run check 通过，1,102 项通过、2 项跳过。新增跳板机双端指纹、认证 SOCKS5、末尾输出与非零退出码、并发读取和 MCP 接入隔离用例。
+- [x] HOSTHARBOR_TERMINAL_ONLY=1 node scripts/i18n-native-smoke.cjs 通过。隔离测试使用系统 Python PTY 和受限 Vim，无用户配置及文件。覆盖编辑、退出码 0、无终端输出记录、Ctrl+C、搜索、两种分屏、关闭窗格、断线和手动重连。
+- [x] HOSTHARBOR_SERVER_LAYOUT_ONLY=1 node scripts/i18n-native-smoke.cjs 通过，两种语言和窗口尺寸下复验服务器列表。
+- [ ] 知识库分支仍有未提交改动，继续独立保留终端分支。合并后重跑综合验收，实机外部网络与打包验证待后续安排。

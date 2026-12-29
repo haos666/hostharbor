@@ -11,4 +11,4 @@ export const terminalRequest = z.discriminatedUnion('action', [
   z.object({ action: z.literal('close'), id }).strict(),
 ])
 export type TerminalRequest = z.infer<typeof terminalRequest>
-export type TerminalFrame = { state: 'connecting' | 'connected' | 'closed'; data?: Uint8Array; error?: ErrorCode }
+export type TerminalFrame = { state: 'connecting' | 'connected' | 'closed'; data?: Uint8Array; error?: ErrorCode; exitCode?: number }

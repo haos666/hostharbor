@@ -1,5 +1,6 @@
 {
   "terminal.audit": "Interactive desktop SSH session. Only connection metadata and shell exit status are recorded. Keystrokes and terminal output are not saved.",
+  "terminal.exit": "Shell exited with code {code}.",
   "terminal.title": "Terminal",
   "terminal.new": "New SSH terminal",
   "terminal.horizontal": "Split left and right",

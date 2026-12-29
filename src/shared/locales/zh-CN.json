@@ -1,5 +1,6 @@
 {
   "terminal.audit": "桌面交互式 SSH 会话。只记录连接信息和 Shell 退出状态，不保存键盘输入和终端输出。",
+  "terminal.exit": "Shell 已退出，退出码为 {code}。",
   "terminal.title": "终端",
   "terminal.new": "新建 SSH 终端",
   "terminal.horizontal": "左右分屏",
