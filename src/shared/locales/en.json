@@ -1,4 +1,11 @@
 {
+  "lan.source": "Source",
+  "lan.running": "LAN service running (0.0.0.0)",
+  "lan.noAddress": "No private IPv4 address detected",
+  "lan.listen": "Also listen on the LAN this time (0.0.0.0)",
+  "lan.grant": "Allow LAN access for this profile",
+  "lan.allowed": "LAN allowed",
+  "lan.warning": "Trusted networks only. All interfaces listen, including private IPv4 networks over VPN. HTTP sends tokens and data in cleartext. Enable LAN access for each profile and replace the local URL in its installation config with the matching LAN URL.",
   "language.title": "Language",
   "language.followSystem": "Follow system",
   "language.interfaceLanguage": "App interface language",

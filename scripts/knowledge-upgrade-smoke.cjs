@@ -115,14 +115,14 @@ app
       assert.equal(result.hits[0].documentId, documentId)
       assert.equal(result.modeUsed, 'hybrid')
     })
-    inspect(20)
+    inspect(21)
     await run(old, null)
-    inspect(20)
+    inspect(21)
     copyFileSync(file + '.snapshot', file)
     await run(old, verify)
     inspect(19)
     console.log(
-      'PASS: schema19 -> schema20, packaged worker and local embeddings, old binary refuses schema20, restored original IDs, grants and history',
+      'PASS: schema19 -> schema21, packaged worker and local embeddings, old binary refuses schema21, restored original IDs, grants and history',
     )
   })
   .then(

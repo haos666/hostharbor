@@ -49,7 +49,7 @@ Built-in server investigations and diagnostic probes currently target Linux serv
 4. Enable the local MCP service and install that configuration in your MCP client. It contains a bearer token: treat it as a credential.
 5. Configure the access profile’s command and file approval policy. Use Settings for the global require-approval and deny-execution switches. Pending operations appear in **Approvals**, and finished operations appear in **Operation logs**.
 
-HostHarbor uses authenticated **Streamable HTTP on loopback**. The app and MCP client run on the same computer. Your normal VPN connectivity still applies. See [MCP setup](docs/mcp.md), [SSH routing](docs/ssh-routing.md), and the in-app tool catalog for details.
+Authenticated **Streamable HTTP** defaults to loopback. The development branch also supports trusted private IPv4 networks when enabled at startup and for the individual profile. HTTP sends tokens and operation data in cleartext. See [MCP setup](docs/mcp.md), [SSH routing](docs/ssh-routing.md), and the in-app tool catalog for details.
 
 ![Approval settings using synthetic data](docs/images/approvals.png)
 
@@ -73,7 +73,7 @@ This update brings the pending backup and per-access approval work together with
 
 **v0.3.0 is available for macOS Apple Silicon and Intel**, with DMG, ZIP and per-architecture SHA-256 checksums on the [release page](https://github.com/haos666/hostharbor/releases/tag/v0.3.0). Both architectures passed [release CI](https://github.com/haos666/hostharbor/actions/runs/44703013580).
 
-Current source uses schema15: preserve a pre-upgrade app-data copy for rollback. Existing reports without metrics remain readable and show missing measurements as unavailable. Reconnect MCP clients to refresh their tool schema. Windows distribution remains deferred.
+Current source uses schema21: preserve a pre-upgrade app-data copy for rollback. Existing reports without metrics remain readable and show missing measurements as unavailable. Reconnect MCP clients to refresh their tool schema. Windows distribution remains deferred.
 
 ## Build and contribute
 

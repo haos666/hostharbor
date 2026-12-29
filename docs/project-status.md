@@ -1,5 +1,9 @@
 # Project status
 
+## MCP 局域网接入与操作来源（本地开发分支）
+
+已实现按次启用全 IPv4 网卡监听、逐接入局域网授权及来源列。默认回环。schema 21 升级前请备份数据，旧程序不能直接打开升级后的数据库。macOS 本机私网地址的隔离 SDK 与界面验收通过，未验证其他设备或防火墙。仍使用明文 HTTP。
+
 ## v0.3.0 release batch — 2026-11-20
 
 Current source version: 0.3.0. This consolidates the pending v0.2.0 PR and inspection dashboards/review, tags/quick filters, shared proxies, key-path import and UI work. English/Chinese README and [upgrade notes](releases/v0.3.0.md) document the published v0.3.0 downloads and supported upgrade/distribution scope. Historical local handoffs remain as evidence; pending GitHub checkboxes are superseded by this batch. Final validation and delivery are recorded below.

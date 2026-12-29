@@ -144,7 +144,7 @@ async function dispatch(method: string, payload: unknown): Promise<unknown> {
     case 'installationProfile': return operations.installationProfile(payload)
     case 'revokeProfile': return operations.revokeProfile(payload)
     case 'mcpStatus': return mcp.status()
-    case 'startMcp': return mcp.start()
+    case 'startMcp': return mcp.start(payload)
     case 'stopMcp': return mcp.stop()
     case 'listOperations': return operations.list()
     case 'decideOperation': return operations.decide(payload)

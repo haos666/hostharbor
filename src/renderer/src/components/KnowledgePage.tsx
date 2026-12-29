@@ -1071,7 +1071,7 @@ export function KnowledgeApprovals({
                     {r.path ?? r.name}
                   </strong>
                   <small>
-                    {r.profileName} · {r.reason}
+                    {msg('lan.source')} · {r.profileName} · {r.reason}
                   </small>
                 </span>
                 <span>{msg(`assetWrite.state.${r.state}`)}</span>
@@ -1104,7 +1104,7 @@ export function KnowledgeApprovals({
               {review.request.path ?? review.request.name}
             </strong>
             <p>
-              {review.request.profileName} · {review.request.reason} · {msg(`assetWrite.state.${review.request.state}`)}
+              {msg('lan.source')} · {review.request.profileName} · {review.request.reason} · {msg(`assetWrite.state.${review.request.state}`)}
             </p>
             {review.request.section && (
               <p>

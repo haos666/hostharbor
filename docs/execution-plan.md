@@ -1,5 +1,11 @@
 # Execution plan
 
+## MCP 局域网接入与操作来源
+
+- [x] 默认回环，单次可选 0.0.0.0，新增接入和旧库升级均默认拒绝局域网，复用独立 Token 和撤权机制。
+- [x] 审批中心和操作日志显示提交时的接入名称。npm run check 在包含原有本地改动的工作区通过 1,116 项，独立补丁通过 1,096 项，两轮各跳过 2 项。HOSTHARBOR_LAN_ONLY=1 node scripts/i18n-native-smoke.cjs 通过，隔离 Electron 和 SDK 用本机私网地址提交、拒绝并核对两处来源。
+- [ ] 发布批次跟进 GitHub Issue / PR，验收两台设备间连接、主机防火墙及 Intel。未替换已安装应用。
+
 ## v0.3.0 GitHub batch — 2026-11-20
 
 - [x] Consolidate the pending v0.2.0 public-history commit and completed local features.

@@ -10,7 +10,7 @@ delete env.ELECTRON_RUN_AS_NODE
 delete env.ELECTRON_RENDERER_URL
 let status = 0
 try {
-  for (const phase of (process.env.HOSTHARBOR_KNOWLEDGE_ONLY==='1'||process.env.HOSTHARBOR_ASSET_LAYOUT_ONLY==='1'||process.env.HOSTHARBOR_SERVER_LAYOUT_ONLY==='1')?['initial']:['initial', 'restart', 'system-restart']) {
+  for (const phase of (process.env.HOSTHARBOR_LAN_ONLY==='1'||process.env.HOSTHARBOR_KNOWLEDGE_ONLY==='1'||process.env.HOSTHARBOR_ASSET_LAYOUT_ONLY==='1'||process.env.HOSTHARBOR_SERVER_LAYOUT_ONLY==='1')?['initial']:['initial', 'restart', 'system-restart']) {
     const result = spawnSync(require('electron'), [join(__dirname, 'i18n-native-runner.cjs'), directory, phase], { stdio: 'inherit', env, timeout: 120000 })
     if (result.status !== 0) { console.error('FAIL: i18n verification', phase, 'screenshots:', join(evidence, 'screenshots')); status = 1; break }
   }
