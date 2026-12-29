@@ -590,5 +590,6 @@ Start new feature and internationalization branches from current `origin/main`. 
 
 - [x] 汇总自 ecf5093 以来的知识、资产、终端、局域网、审批和双语界面改动，更新应用及 MCP 版本、更新日志、下载入口和升级说明。
 - [x] 本机 npm run check 通过 1126 项、跳过 2 项。npm run test:native 通过，覆盖系统密钥保护、独立 Core、模拟 SSH/SFTP 和加密备份。
-- [ ] 核对 PR 双架构构建、安装包校验和、GitHub Release 与公开下载。
+- [x] 已核对双架构安装包、GitHub Release 与公开下载。Intel 采用 PR 的 x64 产物，Apple Silicon 采用本机同源码构建，发布时云端 arm64 作业仍在排队。
 - Intel CI 52499203470 在原生集成测试的 45 秒总时限退出。测试内层和外层时限改为 120 / 150 秒，保留 CI 步骤 3 分钟上限、各操作时限和全部断言。生产逻辑未改。
+- [x] [PR #8](https://github.com/haos666/hostharbor/pull/8) 合并至 565bf3f，[v0.4.0](https://github.com/haos666/hostharbor/releases/tag/v0.4.0) 标签指向该提交。核对两个 DMG、两个 ZIP 和两份校验文件的 SHA-256、大小与匿名下载状态，六个链接均返回 HTTP 200。双语首页及更新日志与远端一致，#7 已关闭。

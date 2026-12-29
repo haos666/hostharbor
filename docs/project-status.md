@@ -336,3 +336,7 @@ npm run check 通过 45 个测试文件共 1,062 项。macOS arm64 的 test:nati
 ### 2026-12-29 · v0.4.0 发布候选
 
 发布跟踪见 GitHub #7。应用、锁文件和 MCP 版本统一为 0.4.0。数据库 schema 21，升级前须保存对应旧版数据。中英文说明见 [v0.4.0](releases/v0.4.0.md)。
+
+### 2026-12-29 · v0.4.0 已发布
+
+[GitHub Release](https://github.com/haos666/hostharbor/releases/tag/v0.4.0) 已设为最新版。Intel 取自 [x64 构建](https://github.com/haos666/hostharbor/actions/runs/52500113494/job/162419564664)。Apple Silicon 取自同一源码树的本机 arm64 构建，本机完整检查和原生集成通过，两个额外容量测试通过。发布时 GitHub arm64 作业仍在排队。已确认磁盘映像、ZIP 完整性、版本号、主程序和终端组件架构以及公开文件摘要。安装包未使用 Developer ID 签名，未公证。
