@@ -591,3 +591,4 @@ Start new feature and internationalization branches from current `origin/main`. 
 - [x] 汇总自 ecf5093 以来的知识、资产、终端、局域网、审批和双语界面改动，更新应用及 MCP 版本、更新日志、下载入口和升级说明。
 - [x] 本机 npm run check 通过 1126 项、跳过 2 项。npm run test:native 通过，覆盖系统密钥保护、独立 Core、模拟 SSH/SFTP 和加密备份。
 - [ ] 核对 PR 双架构构建、安装包校验和、GitHub Release 与公开下载。
+- Intel CI 52499203470 在原生集成测试的 45 秒总时限退出。测试内层和外层时限改为 120 / 150 秒，保留 CI 步骤 3 分钟上限、各操作时限和全部断言。生产逻辑未改。

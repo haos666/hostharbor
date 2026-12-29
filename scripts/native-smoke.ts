@@ -32,7 +32,7 @@ import type { BackupCounts, BackupPreview, BackupImportResult } from '../src/sha
 const directory = process.argv[2]
 if (!directory || !isAbsolute(directory)) throw new Error('Native smoke requires a temporary directory from its parent runner')
 app.setPath('userData', directory)
-const deadline = setTimeout(() => { console.error('Native smoke timed out'); app.exit(1) }, 45000)
+const deadline = setTimeout(() => { console.error('Native smoke timed out'); app.exit(1) }, 120000)
 void app.whenReady().then(async () => {
   let core: CoreClient | undefined
   let generated: Buffer | undefined
