@@ -578,3 +578,10 @@ Start new feature and internationalization branches from current `origin/main`. 
 - [x] npm run check 通过 1126 项、跳过 2 项。覆盖混合排序与跨页、筛选、锁定、审批后进入历史。隔离原生三阶段、知识维护、资产写入和本机私网来源回归通过。
 - [ ] 下批发布同步统一审批与日志 Issue / PR，验收覆盖跨类型分页、审批后只读、双语窄窗口和通知跳转。
 - [x] macOS arm64 包内资源通过 HOSTHARBOR_UI_ONLY=1 的 88 个场景，覆盖两种语言、两档尺寸、混合队列、标签计数与切换、类型查询及重置、日志只读详情、展开日期筛选。work/app-archives.noindex/activity-20261229/ 保留 16 张合成数据截图、逐文件校验的 ZIP 和 SHA256SUMS。临时测试包已清理，本机应用未替换。
+
+### 2026-12-29 · GitHub 大版本发布前的双语首页
+
+- [x] 只读核对公开 origin/main 为 ecf5093，对比至 2e2019d 共 17 个提交。两份 README 区分 v0.3.0 下载和新版源码，说明 schema 15 → 21 及回退要求。
+- [x] 原创港口 SVG 横幅及中英文审批、终端和知识模块截图。使用隔离 Electron、虚构项目和本机回环测试服务。同步纠正知识与资产指南的审批入口。
+- [x] 本地 Markdown 渲染核对两份首页的相对路径、页内导航和图片，375 / 980 像素视口通过。npm run check 通过 1126 项，跳过 2 项。
+- [ ] 发布批次同步 GitHub Issue / PR，版本及安装包确定后更新下载链接和源码预览提示。本次未推送、打标签或发布。

@@ -2,7 +2,7 @@
 
 ## 使用方式
 
-服务器下方的“资产库”保存独立的 Markdown 文档，固定字段为名称、标签和正文。可搜索名称/标签、按标签筛选、创建自定义名称和颜色的分类、编辑、预览或删除文档。不需要选择数据库类型，也不要求绑定服务器。预览仅显示文本和基础 Markdown，不执行 HTML、脚本或加载远程图片。
+侧栏中的“资产库”保存独立的 Markdown 文档，固定字段为名称、标签和正文。可搜索名称/标签、按标签筛选、创建自定义名称和颜色的分类、编辑、预览或删除文档。不需要选择数据库类型，也不要求绑定服务器。预览仅显示文本和基础 Markdown，不执行 HTML、脚本或加载远程图片。
 
 编辑区明确提示：授权接入会得到文档原文，包括填写的密码、Token 等信息；下游客户端、模型服务商或日志可能保留这些内容。资产库不是向智能体隐藏密码的机制，也不会在输出时自动脱敏。正文不进入 HostHarbor 操作回放或读取日志，但智能体将内容写入其他配置或命令后，该下游行为仍可能留下记录。
 
@@ -47,20 +47,20 @@ Encrypted backups include documents/tags, remap restored IDs and preserve existi
 - 修改：同上，必须再提供 `id` 和当前 `revision`。
 - 查询提交结果：只传 `{ "requestId": "<write-request-uuid>" }`。返回状态和成功后的文档 ID/版本，不返回正文，也不提供历史版本。
 
-`awaiting_approval` 只表示待审批，尚未保存。用户在审批中心的“资产写入”区域查看名称、标签和正文差异，再批准或拒绝；系统通知及待审批计数包含此类请求。`succeeded` 表示已保存，`rejected`/`invalidated` 是终态。不得换请求标识自动重提。网络丢失结果时可用相同 requestKey 和完全相同参数找回原请求；相同标识对应不同参数会拒绝。查询原请求最多每 10 秒一次，三分钟后停止等待，交给用户处理后继续；审批最长五分钟。
+`awaiting_approval` 只表示待审批，尚未保存。用户在审批中心按“资产写入”筛选，点击“审批”查看名称、标签和正文差异，再批准或拒绝；系统通知及待审批计数包含此类请求。`succeeded` 表示已保存，`rejected`/`invalidated` 是终态。不得换请求标识自动重提。网络丢失结果时可用相同 requestKey 和完全相同参数找回原请求；相同标识对应不同参数会拒绝。查询原请求最多每 10 秒一次，三分钟后停止等待，交给用户处理后继续；审批最长五分钟。
 
 全局强制审批优先于自动写入，全局拒绝/暂停阻止写入。审批绑定接入修订、全局策略修订、文档版本/内容及选定标签快照；变化、到期、撤销、锁定或 Core 重启后原审批失效。新建、文档历史、创建者授权和完成状态在同一数据库事务提交；请求意图必须先持久化。服务端不执行文档内容、不调用 AI，不开放 MCP 删除能力。
 
 每次保存都留下加密的版本记录与维护来源（认证接入名称或本机用户），最多保留最近 50 个版本。应用内“版本历史”可查看差异并恢复；恢复生成新版本、需匹配当前版本，不覆盖后续编辑。已删除的标签不会随恢复重建。历史读取及恢复仅供已解锁桌面使用，不向 MCP 开放。待审批正文快照加密存储；终态请求仅保留幂等/结果元数据，解锁读取时清理残留正文快照。删除文档一并删除版本历史，并使相关待审批请求失效。
 
-备份仍只导出当前文档/标签，不带历史版本、写入请求或授权。此迭代将数据库升级至 schema 17，新增写权限缺省关闭；回退需要匹配的升级前数据库。文档上限仍为 128 KiB；MCP 请求体上限调整到 1 MiB 以容纳 JSON 转义。最多保留 1,000 个写入请求标识，同时待审批最多 100 个；审批列表优先显示待审批及最近结果，最多 100 条。达到限额时明确拒绝新请求。
+备份仍只导出当前文档/标签，不带历史版本、写入请求或授权。此迭代将数据库升级至 schema 17，新增写权限缺省关闭；回退需要匹配的升级前数据库。文档上限仍为 128 KiB；MCP 请求体上限调整到 1 MiB 以容纳 JSON 转义。最多保留 1,000 个写入请求标识，同时待审批最多 100 个；待审请求在审批中心分页显示，已结束的请求进入操作日志。达到限额时明确拒绝新请求。
 
 ## Agent maintenance (local development)
 
 Access profiles independently grant edits to selected readable documents and/or creation of new documents. Both permissions are off for existing profiles; approval is manual by default. Creation-only profiles are allowed. Newly created documents become readable/editable only by their creator access profile. Global forced approval and denial override automatic writes.
 
-Use `save_asset` with a name, complete Markdown, requestKey, reason and optional existing tagIds. Updates also require id/current revision. Query with **only requestId**. `awaiting_approval` is not a completed save; the desktop Approval Center shows immutable name/tag/body changes. Terminal states are succeeded, rejected and invalidated. Never automatically replace a terminal request. Identical retries recover the original request; different inputs with the same key are rejected. Poll at most once every 10 seconds for three minutes, then hand control back to the user. Approval expires within five minutes or sooner if its bound authority/content changes.
+Use `save_asset` with a name, complete Markdown, requestKey, reason and optional existing tagIds. Updates also require id/current revision. Query with **only requestId**. `awaiting_approval` is not a completed save; filter by **Asset write** in **Approvals** and select **Review** to compare the name, tags and body. Terminal states are succeeded, rejected and invalidated. Never automatically replace a terminal request. Identical retries recover the original request; different inputs with the same key are rejected. Poll at most once every 10 seconds for three minutes, then hand control back to the user. Approval expires within five minutes or sooner if its bound authority/content changes.
 
 The service persists intent before committing document/history/creator grants/result atomically. Grant, policy, document or selected tag changes invalidate pending approvals; expiry, revocation, locking and Core restart also invalidate them. No document execution, AI calls or MCP deletion is added. Current content can contain user-entered credentials: agents should maintain only requested information and must not accumulate passwords, tokens or raw logs without explicit instruction.
 
-The desktop reader shows maintenance source and up to 50 encrypted versions. Restore compares with the current revision and creates a new version; missing tags are not recreated. History is desktop-only. Finished request records retain metadata/idempotency outcomes; approval body snapshots are cleared when accessible after unlock. Document deletion removes version history and invalidates related pending changes. Backups contain only current documents/tags, excluding requests, history and grants. Schema 17 defaults new write permissions off. Limits: 128 KiB/document, 1 MiB JSON request, 1,000 retained write request keys and 100 simultaneous pending approvals; the desktop list shows up to 100 requests with pending requests first.
+The desktop reader shows maintenance source and up to 50 encrypted versions. Restore compares with the current revision and creates a new version; missing tags are not recreated. History is desktop-only. Finished request records retain metadata/idempotency outcomes; approval body snapshots are cleared when accessible after unlock. Document deletion removes version history and invalidates related pending changes. Backups contain only current documents/tags, excluding requests, history and grants. Schema 17 defaults new write permissions off. Limits: 128 KiB/document, 1 MiB JSON request, 1,000 retained write request keys and 100 simultaneous pending approvals. Pending writes appear in **Approvals**. Finished writes appear in **Operation logs**.

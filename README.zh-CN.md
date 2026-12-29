@@ -1,99 +1,108 @@
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="resources/branding/lockup-light.svg">
-  <img src="resources/branding/lockup-dark.svg" alt="HostHarbor" width="420">
-</picture>
+![HostHarbor](docs/images/workspace/harbor.svg)
 
-**在智能体和服务器之间，加一层本机审批、监控与操作记录。**
+<div align="center">
 
-[English](README.md) · [下载](https://github.com/haos666/hostharbor/releases) · [MCP 接入](docs/mcp.md) · [安全说明](SECURITY.md)
+**让 AI 智能体访问指定服务器，SSH 私钥留在自己的 Mac 上。**
 
-HostHarbor 是一个运行在本机的服务器工作台。面向个人服务器管理：SSH 凭证留在本机，通过独立 MCP 接入开放指定服务器，集中处理命令与文件审批、执行监控、操作回放和日常巡检。
+[English](README.md) · [下载 macOS 版](#下载-macos-版) · [接入智能体](#接入智能体) · [安全说明](SECURITY.md) · [更新记录](CHANGELOG.md)
 
-## 为日常服务器工作准备
+</div>
 
-- **本地管理凭证与连接。** 支持密码、SSH 私钥、主机指纹确认，以及直连、SSH 跳板、SOCKS5。共享 SOCKS5 代理可统一维护、供多台服务器引用；需要提权时可绑定独立 sudo 凭证。私钥支持粘贴、选择文件或直接填写路径，隐藏目录也能导入。
-- **给每个智能体独立授权。** 按接入配置服务器范围、有效期和独立 Token，支持搜索服务器和批量选择搜索结果，随时修改或撤销，无需把 SSH 密码或私钥交给智能体。
-- **按接入设置审批。** 每个智能体渠道单独配置命令模式、风险规则、AI 建议和上传/下载审批；系统仅保留“全部需要审批”和“拒绝所有执行”两个总开关。
-- **看清执行过程和结果。** 审批中心处理待审批、执行中的操作；操作日志支持筛选、分页和文本输出回放，可设置保留时间与本地空间上限。
-- **直接传输文件。** 通过 SFTP 浏览远端目录元数据、上传和下载单个文件。固定上传目录、文件大小上限、分阶段进度、独立超时与可选完整读回校验一并提供。
-- **让智能体理解服务器。** 可选 AI 调查将系统资源、运行服务和部署信息整理成结构化档案；人工可维护应用别名、部署目录和日志入口，智能体无需每次从头寻找。
-- **中英文随时切换。** 默认跟随系统，也可选择简体中文或 English；设置按常规、安全、数据与集成分类。
-- **备份服务器资产。** 用独立密码导出 `.hhbackup`，预览依赖和冲突后选择恢复，保留已有数据。[备份说明](docs/backup.md)。
-- **按标签分类服务器。** 自定义标签名称和颜色，支持多标签；最多 4 个标签可加入快捷选项卡，完整下拉与搜索保留。[标签说明](docs/server-tags.md) · [共享代理](docs/shared-proxies.md)。
-- **独立管理日常巡检。** 巡检模块默认展示报告；新增时选择服务器，直接编辑预填模板，也可由 AI 分析后审阅保存。外部智能体按清单执行，提交带版本和操作引用的结构化结果。[巡检说明](docs/inspections.md)。
-- **阅读、可视化与导出报告。** 应用内阅读 Markdown，浏览器打开离线 HTML 仪表盘，支持 Markdown、Word、HTML 导出。已采集的 CPU、内存、磁盘指标在上方，应用与专项检查在下方，提供 4 套完整布局和图表主题。
-- **处理巡检例外。** 忽略或恢复本次单项异常，整体状态随之重算；今后同类情况可由 AI 起草 50 字内补充说明，人工确认后追加到巡检清单。
+HostHarbor 是一款面向个人服务器管理的桌面应用。通过 MCP，你可以给每个智能体分配独立的访问令牌，指定它能用哪些服务器、能读写哪些文档，以及哪些操作需要你确认。需要亲自核实时，打开终端就能连到同一台服务器。
 
-![使用合成资产的服务器工作台](docs/images/servers.png)
+> **新版源码预览** · 以下截图来自当前源码，使用虚构项目和模拟数据。[v0.3.0 安装包](https://github.com/haos666/hostharbor/releases/tag/v0.3.0)尚未包含交互终端、知识模块、资产库、统一审批队列和局域网接入。想体验这些功能，请[从源码运行](#从源码运行)。
 
-## 下载 macOS 版本
+## 让智能体做一次发布前检查
 
-本次仅提供 **macOS** 安装包，请按设备架构选择。
+假设你准备发布新版本。给智能体授权预发布服务器和项目发布手册，生产服务器留在授权范围之外。接着，可以把这段任务交给它。
 
-| Mac 类型 | 下载 |
+> 先读发布手册，再核对预发布环境的版本。按检查项列出通过、失败和无法确认的结果，每项附上依据。手册有过时的地方就提交修改建议。这次不要部署或重启服务。
+
+任务描述告诉智能体要做什么。实际能访问哪些资源、哪些动作必须由你确认，取决于接入授权和审批策略。
+
+### 在一张表里处理审批
+
+**审批中心**把等你确认的请求排在执行中的任务前面。可以按类型或接入来源筛选。点开命令，核对执行目标和参数。点开知识维护或资产写入，逐行查看修改前后的差异。结束的请求进入**操作日志**，已保留的命令输出可以回放。
+
+![审批中心将两条文档变更请求排在两个运行中的 SSH 会话之前](docs/images/workspace/zh-CN-queue.png)
+
+### 打开终端，自己核对现场
+
+点开**终端**就能使用本机登录 Shell。点 **SSH** 选择已保存的服务器，左右或上下分屏时也可以分别选择最近访问的主机。图中左侧核对版本和服务状态，右侧同步观察 API 请求日志。
+
+![分屏终端左侧显示模拟的发布检查结果，右侧显示 API 日志](docs/images/workspace/zh-CN-terminal.png)
+
+交互终端仅供桌面用户操作。MCP 客户端无法向你的会话输入内容。HostHarbor 只记录会话元数据，Shell 本身可能保留命令历史。
+
+### 让下次会话接着用这次的结论
+
+把发布流程放进**知识模块**。智能体可以检索相关章节、沿引用核对依据，再提交局部修改。代码有变化时，它还可以在获授权的项目目录里核对 Git 变更，找出需要复查的文档。检索默认使用 macOS 本地词向量增强匹配，模型不可用时回退到关键词。
+
+![知识模块中的项目目录和发布手册，包含就绪检查、延迟观察与结果记录](docs/images/workspace/zh-CN-memory.png)
+
+| 想让智能体使用什么 | 放在哪里 | 如何授权 |
+| --- | --- | --- |
+| 项目决策、操作手册、相互引用的依据 | [知识模块](docs/knowledge-modules.md) | 分别设置读取、维护和新建权限。使用「复制接入任务」把已有项目接入知识模块。 |
+| 多个项目通用的检查清单或参考资料 | [资产库](docs/asset-library.md) | 按 Markdown 文档授予读写权限，审阅差异，必要时恢复历史版本。 |
+| 一台或一组服务器 | [智能体接入](docs/mcp.md) | 为每个接入指定服务器、有效期和[审批策略](docs/channel-approval.md)。 |
+
+只需要查资料时，可以不给智能体授权任何服务器。**智能体能读到已授权资产的完整原文**，包括写在里面的敏感信息。SSH 密码和私钥请放在「凭证」中。
+
+## 下载 macOS 版
+
+| Mac 类型 | v0.3.0 安装包 |
 | --- | --- |
-| Apple Silicon（M 系列） | [arm64 安装包](https://github.com/haos666/hostharbor/releases/download/v0.3.0/HostHarbor-0.3.0-mac-arm64.dmg) |
-| Intel | [x64 安装包](https://github.com/haos666/hostharbor/releases/download/v0.3.0/HostHarbor-0.3.0-mac-x64.dmg) |
+| Apple Silicon（M 系列） | [下载 arm64 DMG](https://github.com/haos666/hostharbor/releases/download/v0.3.0/HostHarbor-0.3.0-mac-arm64.dmg) |
+| Intel | [下载 x64 DMG](https://github.com/haos666/hostharbor/releases/download/v0.3.0/HostHarbor-0.3.0-mac-x64.dmg) |
 
-[发布页](https://github.com/haos666/hostharbor/releases/tag/v0.3.0)同时提供 ZIP 和 SHA-256 校验文件。安装包**尚未完成 Developer ID 签名及公证**，macOS 可能阻止打开。请先核对来源、发布说明和校验值，再自行决定是否通过系统安全设置打开；不要全局关闭 Gatekeeper。
+[发布页](https://github.com/haos666/hostharbor/releases/tag/v0.3.0)同时提供 ZIP 和 SHA-256 校验文件。安装包尚未完成 Developer ID 签名和公证，请先核对来源与校验值，保持 Gatekeeper 开启。Windows 版暂未发布。内置诊断主要面向 Linux 服务器。
 
-Windows 安装包留到后续版本；仓库保留 Windows 相关代码，不代表本次已经完成 Windows 发布验收。
+**从 v0.3.0 升级前**，请退出应用，妥善保存完整的应用数据目录副本。当前源码会将数据库从 schema 15 升至 21，回退旧版时需要与之匹配的升级前数据。[加密备份 `.hhbackup`](docs/backup.md)不含接入授权、令牌和操作历史，无法用于完整回退。升级后请重新连接 MCP 客户端以刷新工具列表。
 
-当前内置服务器调查和诊断采集主要面向 Linux 服务器；其他远端系统尚未完成同等功能验证，提交的命令需要符合远端 Shell。
+## 接入智能体
 
-## 第一次接入智能体
+1. 设置解锁密码和恢复码，将恢复码单独保存。
+2. 添加凭证和服务器，测试连接。首次信任主机前，通过独立渠道核对主机指纹。
+3. 打开「智能体接入 → 创建接入」，只选择任务需要的资源，设置有效期以及命令和文件传输的审批策略。
+4. 开启本地 MCP 服务，将安装配置复制到支持 **Streamable HTTP** 和自定义请求头的客户端。配置包含访问令牌，请妥善保管。
+5. 先让智能体列出它能访问的服务器，核对范围后再交给它执行任务。
 
-1. 启动应用，设置加锁密码和恢复码，单独妥善保存恢复码。
-2. 添加凭证与服务器并绑定，测试连接；首次信任主机前，通过独立渠道核对显示的指纹。
-3. 在“智能体接入”创建接入，选定服务器，复制安装配置。
-4. 开启本地 MCP 服务，将配置安装到智能体客户端。配置含有接入 Token，请像密码一样保护。
-5. 在对应接入里设置命令和文件审批策略；系统设置保留全局审批、全局拒绝两个开关。待处理请求在“审批中心”，已结束记录在“操作日志”。
+默认仅监听本机。新版源码支持局域网接入，需要在启动服务时开启监听，并为指定接入单独授权。HTTP 会明文传输令牌和内容，仅适用于可信的私有 IPv4 网络。[查看 MCP 配置与权限说明](docs/mcp.md)
 
-MCP 使用带认证的 **Streamable HTTP**，默认仅限本机。开发分支可在启动时开启局域网监听，并为每个接入单独授权。HTTP 明文传输 Token 和操作内容，仅适合可信私有 IPv4 网络。详见 [MCP 接入](docs/mcp.md)、[SSH 路由](docs/ssh-routing.md)及应用内工具列表。
+## 日常服务器管理
 
-![使用合成数据的审批设置](docs/images/approvals.png)
+- **管理连接。** 用[标签](docs/server-tags.md)筛选服务器，最多固定四个快捷分类。支持直连、[SSH 跳板](docs/ssh-routing.md)和[共享 SOCKS5 代理](docs/shared-proxies.md)，也可以单独配置 [sudo 提权](docs/sudo-elevation.md)。
+- **传输文件。** 通过 [SFTP](docs/file-transfers.md) 浏览远端目录元数据、上传或下载单个文件，支持大小限制、进度显示和可选的读回校验。
+- **执行巡检。** 按版本化清单检查服务器，查看异常项的操作依据，导出 Markdown、Word 或离线 HTML 报告。[巡检指南](docs/inspections.md)
 
-## 本地存储与可选 AI
+<details>
+<summary>预览离线巡检仪表盘</summary>
 
-凭证和 API Key 在本机加密保存；HostHarbor 不会把 SSH 凭证上传给 AI。部分资产元数据仍以明文保存在本机数据库中。智能体可以读取获授权操作的输出，其中可能包含业务敏感内容。
+![使用模拟服务器指标的离线巡检仪表盘](resources/report-previews/aurora.jpg)
 
-AI 不是使用前提。可在设置中配置 OpenAI 兼容或 Anthropic 兼容地址、Key 与模型。主动启动服务器调查后，选定并经过过滤的服务器信息会发往该地址；过滤不能保证识别所有敏感信息，请先核对服务提供方和数据范围。详见 [AI 配置](docs/ai-settings.md)及[服务器档案](docs/server-dossier.md)。
+</details>
 
-## 使用边界
+## 隐私与使用边界
 
-审批规则和 AI 建议不能保证任意 Shell 命令安全或只读。宽松审批是用户主动选择的默认执行授权；命令拥有远端登录账号的权限。断开 SSH 不代表远端进程已停止，结果不确定时不会自动重试。
+SSH 凭证和 API Key 在本机加密保存，部分元数据仍为明文。智能体能看到已授权的操作输出，其中可能包含敏感信息。内置 [AI 服务](docs/ai-settings.md)按需配置。启动 [AI 服务器调查](docs/server-dossier.md)会将筛选和过滤后的数据发往你配置的服务，过滤可能遗漏敏感内容。
 
-本地操作记录不是不可篡改的企业审计系统；凭证库也无法防御所有同账号或系统被攻破的情况。本版不含自动更新、断点续传或递归目录同步。连接重要资产前，请阅读 [SECURITY.md](SECURITY.md)。
+命令拥有远端账号的权限。审批规则和 AI 建议无法保证任意命令只读，宽松策略可能允许命令直接执行。断开 SSH 无法证明远端进程已停止，重试前请先确认状态。本地记录可能被修改，加密也无法防御所有以同一用户身份运行的恶意程序。[安全说明](SECURITY.md)
 
-## v0.3.0 更新
+## 从源码运行
 
-本次整合此前待合并的加密备份、渠道审批，以及独立巡检模块、结构化仪表盘、报告例外处理、共享代理、标签分类和统一交互。[中英文更新与升级说明](docs/releases/v0.3.0.md) · [更新记录](CHANGELOG.md)。
-
-![使用合成数据的离线巡检主题预览](resources/report-previews/aurora.jpg)
-
-**v0.3.0 已提供 macOS M 系列和 Intel 安装包**，[发布页](https://github.com/haos666/hostharbor/releases/tag/v0.3.0)包含 DMG、ZIP 及分架构 SHA-256 校验文件；两种架构均已通过[发布 CI](https://github.com/haos666/hostharbor/actions/runs/44703013580)。
-
-当前存储为 schema21，升级前保留原应用数据副本，以便使用匹配版本回退。旧报告没有指标时保持可读，不会填造数值；外部 MCP 客户端需重新连接刷新工具定义。Windows 安装包继续延期。
-
-## 开发与贡献
-
-需要 Node.js 24.15+（具体范围见 `package.json`）、npm；当前原生发布验收以 macOS 为准。
+需要 macOS、npm 和 Node.js `^24.15.0 || >=26.0.0`。在要体验的源码版本根目录运行以下命令。
 
 ```sh
 npm ci
 npm run dev
 ```
 
-```sh
-npm run check
-npm run test:native
-npm run dist:mac:arm64
-# 在 Intel Mac 上构建：
-npm run dist:mac:x64
-```
+运行 `npm run check` 完成类型检查、测试和构建，再用 `npm run test:native` 验证桌面集成。在 Apple Silicon 上运行 `npm run dist:mac:arm64` 打包，Intel 上使用 `npm run dist:mac:x64`。
 
-[贡献说明](CONTRIBUTING.md) · [架构](docs/architecture.md) · [更新记录](CHANGELOG.md)
+[贡献指南](CONTRIBUTING.md) · [架构说明](docs/architecture.md) · [v0.3.0 发布说明](docs/releases/v0.3.0.md)
 
-## 开源协议
+## 致谢与开源协议
 
-采用 [Apache-2.0](LICENSE)。依赖组件保留各自许可证，见[第三方声明](THIRD_PARTY_NOTICES.md)；许可证不授予 HostHarbor 商标权利。
+感谢 Electron 和 React 社区提供桌面与界面基础，感谢 xterm.js、node-pty 和 ssh2 的维护者让本机与远端终端共用一套操作体验。智能体接入使用 MCP TypeScript SDK。
+
+采用 [Apache-2.0](LICENSE)。依赖组件保留各自许可证，详见[第三方声明](THIRD_PARTY_NOTICES.md)。许可证不授予 HostHarbor 商标权利。
