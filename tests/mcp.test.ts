@@ -46,6 +46,7 @@ describe('authenticated loopback MCP transport', () => {
     expect(servers[0].id).toBe(targetId); expect(JSON.stringify(servers)).not.toContain('credential')
     const args = { serverId: targetId, requestKey: 'sdk-idempotent', command: 'fixture command', cwd: '/fixture' }
     const op = unpack(await client.callTool({ name: 'start_command', arguments: args })) as Operation
+    expect(operations.get(op.id).profileName).toBe(access.profile.name)
     expect(op.state).toBe('awaiting_approval'); expect(remote.sessions).toBe(0)
     expect(op.agentGuidance?.approvalWaitUntil).toBe(access.profile.expiresAt)
     expect(op.agentGuidance?.approvalExpiresAt).toBe(access.profile.expiresAt)

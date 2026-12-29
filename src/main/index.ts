@@ -160,7 +160,7 @@ else {
       'profiles:token': payload => core.call('prepareProfileToken', payload),
       'profiles:list': () => core.call('listProfiles'), 'profiles:create': (payload) => core.call('createProfile', payload),
       'profiles:revoke': (payload) => core.call('revokeProfile', payload), 'mcp:status': () => core.call('mcpStatus'),
-      'mcp:start': () => core.call('startMcp'), 'mcp:stop': () => core.call('stopMcp'),
+      'mcp:start': payload => core.call('startMcp', payload), 'mcp:stop': () => core.call('stopMcp'),
       'applications:list': p => core.call('listApplications', p), 'applications:save': p => core.call('saveApplication', p),
       'applications:delete': p => core.call('deleteApplication', p),
       'dossier:edit': p => core.call('editServerDossier', p),

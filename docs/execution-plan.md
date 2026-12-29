@@ -1,5 +1,11 @@
 # Execution plan
 
+## MCP 局域网接入与操作来源
+
+- [x] 默认回环，单次可选 0.0.0.0，新增接入和旧库升级均默认拒绝局域网，复用独立 Token 和撤权机制。
+- [x] 审批中心和操作日志显示提交时的接入名称。npm run check 在包含原有本地改动的工作区通过 1,116 项，独立补丁通过 1,096 项，两轮各跳过 2 项。HOSTHARBOR_LAN_ONLY=1 node scripts/i18n-native-smoke.cjs 通过，隔离 Electron 和 SDK 用本机私网地址提交、拒绝并核对两处来源。
+- [ ] 发布批次跟进 GitHub Issue / PR，验收两台设备间连接、主机防火墙及 Intel。未替换已安装应用。
+
 ## v0.3.0 GitHub batch — 2026-11-20
 
 - [x] Consolidate the pending v0.2.0 public-history commit and completed local features.
@@ -492,3 +498,8 @@ Start new feature and internationalization branches from current `origin/main`. 
 - [x] 原接入已认证的 MCP 工具目录包含 16 个知识工具。真实模块覆盖 14 篇，首次提示 5 篇缺少人工引用。补入口和专题内容后回读，完成依赖核对，再扫无告警、无截断、未忽略。测试期间共享工作区切到其他分支，使用隔离副本逐项对齐切换前 344 条清单，未纳入其他分支后续改动。
 - [x] 首次 full 分为 200 和 144 条。建立基线后，35 个工作区文件没有继续变化，首次 incremental 仍提示 8 个来源和 1 个依赖。核对后重扫为 0。
 - [ ] 发布批次跟踪首次增量重复提示。当前按专题计算匹配路径集合的聚合指纹，全量和增量覆盖的路径不同。补充同一专题同时关联已变和未变文件的回归，验证首次零新增、真实变更命中和撤回不漏报。
+
+### 2026-12-29 · 知识维护与局域网接入合并验收
+
+- [x] 将 haos-codex/mcp-lan-source 的 9791943 合入 haos-codex/knowledge-modules。健康检查通过时列表与详情显示“正常”。合并版数据库使用 schema21，局域网权限默认关闭。
+- [x] 在隔离工作树运行 npm run check，1,116 项通过，2 项按环境跳过。macOS arm64 原生专项通过，覆盖私有 IPv4 接入、审批与日志来源、知识维护工具、审批及双语界面。未替换已安装应用，跨设备与 Intel 验收仍待发布批次。

@@ -1,4 +1,11 @@
 {
+  "lan.source": "来源",
+  "lan.running": "局域网服务已开启（0.0.0.0）",
+  "lan.noAddress": "未检测到可用的私有 IPv4 地址",
+  "lan.listen": "本次同时监听局域网（0.0.0.0）",
+  "lan.grant": "允许此接入通过局域网访问 MCP",
+  "lan.allowed": "允许局域网",
+  "lan.warning": "仅限可信网络。所有网卡都会监听，私有 IPv4 网络（包括 VPN）中的设备可能连接。HTTP 明文传输 Token 和操作内容。请单独授权接入，再将安装配置中的本机地址换为对应的局域网地址。",
   "language.title": "语言",
   "language.followSystem": "跟随系统",
   "language.interfaceLanguage": "应用界面语言",

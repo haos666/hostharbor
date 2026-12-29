@@ -1,3 +1,4 @@
+import { lanUrls, requestScope } from './network'
 import { KnowledgeService } from '../knowledge/service'
 import { AssetService } from '../assets/service'
 import type { InspectionService } from '../inspection/service'
@@ -28,22 +29,28 @@ export class LocalMcpServer {
   private inFlight = 0
   private subscriptions = 0
   constructor(readonly operations: OperationService, private readonly listenPort = 43821, private readonly applications?: ApplicationService, private readonly files = new FileService(operations), private readonly inspections?: InspectionService, private readonly assets = new AssetService(operations), private readonly knowledge = new KnowledgeService(operations)) {}
-  status(): McpStatus { return { running: !!this.url, url: this.url } }
-  async start(): Promise<McpStatus> {
+  status(): McpStatus {
+    const address = this.server?.address()
+    const status = { running: !!this.url, url: this.url }
+    if (!address || typeof address === 'string' || address.address !== '0.0.0.0') return status
+    return { ...status, lanUrls: lanUrls(address.port) }
+  }
+  async start(bind: unknown = '127.0.0.1'): Promise<McpStatus> {
+    if (bind !== '127.0.0.1' && bind !== '0.0.0.0') throw new AppError('INVALID_INPUT')
     this.operations.servers.assertUnlocked()
     if (this.url) return this.status()
     if (this.starting) throw new AppError('MCP_FAILED')
     this.starting = true
-    // Fixed port permits stable client config. No wildcard bind or fallback port.
+    // The wildcard listener is opt-in for this run only.
     const server = createServer({ maxHeaderSize: 8192, requestTimeout: 10000, headersTimeout: 10000 }, (request, response) => {
       void (async () => {
         response.setHeader('Cache-Control', 'no-store')
-        const host = `127.0.0.1:${(server.address() as AddressInfo).port}`
-        if (request.headers.host !== host || (request.headers.origin !== undefined && request.headers.origin !== `http://${host}`)) { response.writeHead(403).end(); return }
+        const scope = requestScope(bind === '0.0.0.0', request.socket, request.headers)
+        if (!scope) { response.writeHead(403).end(); return }
         if (request.url !== '/mcp') { response.writeHead(404).end(); return }
         const auth = request.headers.authorization
         let profileId: string
-        try { if (!auth?.startsWith('Bearer ')) throw new AppError('ACCESS_DENIED'); profileId = this.operations.authenticate(auth.slice(7)) }
+        try { if (!auth?.startsWith('Bearer ')) throw new AppError('ACCESS_DENIED'); profileId = this.operations.authenticate(auth.slice(7), scope === 'lan') }
         catch { response.writeHead(401).end(); return }
         // The catalog is fixed for the lifetime of this server. A new stream
         // (including resubscription after an upgrade) invalidates client caches
@@ -55,7 +62,7 @@ export class LocalMcpServer {
           this.operations.profileInvalidated.add(revoke)
           const heartbeat = setInterval(() => {
             try {
-              if (this.operations.authenticate(auth.slice(7)) !== profileId || !response.write(': keepalive\n\n')) response.end()
+              if (this.operations.authenticate(auth.slice(7), scope === 'lan') !== profileId || !response.write(': keepalive\n\n')) response.end()
             } catch { response.end() }
           }, 30000)
           heartbeat.unref()
@@ -76,9 +83,9 @@ export class LocalMcpServer {
         const invoke = async (work: () => unknown) => {
           try {
             // Reauthenticate each tool dispatch, including revocation during body upload.
-            if (this.operations.authenticate(auth!.slice(7)) !== profileId) throw new AppError('ACCESS_DENIED')
+            if (this.operations.authenticate(auth!.slice(7), scope === 'lan') !== profileId) throw new AppError('ACCESS_DENIED')
             const value = await work()
-            if (this.operations.authenticate(auth!.slice(7)) !== profileId) throw new AppError('ACCESS_DENIED')
+            if (this.operations.authenticate(auth!.slice(7), scope === 'lan') !== profileId) throw new AppError('ACCESS_DENIED')
             return { content: [{ type: 'text' as const, text: JSON.stringify(value) }] }
           } catch (error) { return { isError: true, content: [{ type: 'text' as const, text: JSON.stringify(failure(error)) }] } }
         }
@@ -195,7 +202,7 @@ export class LocalMcpServer {
     server.maxConnections = 32
     server.on('error', () => { if (this.server === server) { this.url = null; this.server = undefined; server.closeAllConnections(); server.close() } })
     try {
-      await new Promise<void>((resolve, reject) => { server.once('error', reject); server.listen(this.listenPort, '127.0.0.1', () => { server.removeListener('error', reject); resolve() }) })
+      await new Promise<void>((resolve, reject) => { server.once('error', reject); server.listen(this.listenPort, bind, () => { server.removeListener('error', reject); resolve() }) })
       this.server = server; this.url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/mcp`
       return this.status()
     } catch { server.close(); throw new AppError('MCP_FAILED') }

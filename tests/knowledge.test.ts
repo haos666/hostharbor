@@ -119,9 +119,9 @@ function complete(f: ReturnType<typeof fixture>, profileId: string, documentId: 
 }
 
 describe('AI-maintained knowledge modules', () => {
-  it('uses schema20 and defaults legacy profiles to no knowledge grants', () => {
+  it('uses schema21 and defaults legacy profiles to no knowledge grants', () => {
     const f = fixture()
-    expect(f.store.db.prepare('PRAGMA user_version').get()!.user_version).toBe(20)
+    expect(f.store.db.prepare('PRAGMA user_version').get()!.user_version).toBe(21)
     const a = f.assets.save({ name: 'Synthetic legacy', markdown: 'fixture', tagIds: [] })
     const p = f.operations.createProfile({
       name: 'Legacy fixture',
@@ -1325,7 +1325,7 @@ describe('Knowledge recovery boundaries', () => {
     const detail = s.protect('knowledge:version:' + id, Buffer.from(JSON.stringify({ markdown: 'synthetic legacy' })))
     old.db.prepare("INSERT INTO knowledge_records VALUES(?,'version',?,1,?)").run(id, randomUUID(), detail)
     old.db.exec(
-      'DROP TRIGGER knowledge_added; DROP TRIGGER knowledge_removed; DROP TRIGGER knowledge_updated; DROP TABLE knowledge_lookup; DROP TABLE knowledge_usage; PRAGMA user_version=19',
+      'ALTER TABLE profiles DROP COLUMN allowLan; DROP TRIGGER knowledge_added; DROP TRIGGER knowledge_removed; DROP TRIGGER knowledge_updated; DROP TABLE knowledge_lookup; DROP TABLE knowledge_usage; PRAGMA user_version=19',
     )
     s.close()
     const next = new Store(path)
