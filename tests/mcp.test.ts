@@ -39,7 +39,7 @@ describe('authenticated loopback MCP transport', () => {
     const client = await connect(access.token)
     expect(client.getInstructions()).toBe(mcpInstructions)
     const publishedTools = (await client.listTools()).tools
-    expect(publishedTools.map((t) => t.name).sort()).toEqual(['cancel_operation', 'change_module_structure', 'create_module', 'edit_module_document', 'get_module_section', 'recall_memory', 'get_module_document', 'get_module_index', 'get_module_write', 'list_module_versions', 'list_modules', 'save_module_document', 'search_module', 'download_file', 'get_asset', 'get_file_access', 'get_operation', 'list_assets', 'list_remote_files', 'list_servers', 'read_output', 'save_asset', 'start_command', 'upload_file'].sort())
+    expect(publishedTools.map((t) => t.name).sort()).toEqual(['analyze_knowledge_changes','check_module_health','get_maintenance_state','record_knowledge_review','cancel_operation', 'change_module_structure', 'create_module', 'edit_module_document', 'get_module_section', 'recall_memory', 'get_module_document', 'get_module_index', 'get_module_write', 'list_module_versions', 'list_modules', 'save_module_document', 'search_module', 'download_file', 'get_asset', 'get_file_access', 'get_operation', 'list_assets', 'list_remote_files', 'list_servers', 'read_output', 'save_asset', 'start_command', 'upload_file'].sort())
     const servers = unpack(await client.callTool({ name: 'list_servers', arguments: {} }))
     const discoveryMetadata = JSON.stringify({ instructions: client.getInstructions(), tools: publishedTools })
     for (const server of servers) for (const value of [server.id, server.name, server.host, server.username]) expect(discoveryMetadata).not.toContain(value)

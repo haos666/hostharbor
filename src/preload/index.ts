@@ -89,7 +89,7 @@ const api: HostHarborApi = {
   resetPassword: (input) => ipcRenderer.invoke('security:reset', input),
   changeRecovery: (input) => ipcRenderer.invoke('security:recovery', input),
   lockVault: () => ipcRenderer.invoke('vault:lock'),
-  copyKnowledgeTask: () => ipcRenderer.invoke('knowledge:copy-task'),
+  copyKnowledgeTask: (moduleId?:string) => ipcRenderer.invoke('knowledge:copy-task',moduleId),
   knowledge: input=>ipcRenderer.invoke('knowledge:command',input),
   listAssetWrites:()=>ipcRenderer.invoke('assets:writes'),getAssetWriteReview:id=>ipcRenderer.invoke('assets:write-review',id),decideAssetWrite:input=>ipcRenderer.invoke('assets:write-decide',input),getAssetVersions:id=>ipcRenderer.invoke('assets:versions',id),restoreAssetVersion:input=>ipcRenderer.invoke('assets:restore',input),
   queryAssets: input => ipcRenderer.invoke('assets:list',input),

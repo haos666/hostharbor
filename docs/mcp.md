@@ -4,7 +4,9 @@
 
 只查阅项目知识时，可直接创建知识模块并在「智能体接入」中授予模块读取权限，无需添加服务器。需要智能体更新资料时，再为指定模块勾选「允许维护」。取消读取也会取消维护授权。旧客户端重新连接以加载工具定义。
 
-「智能体接入 → 工具列表 → 知识模块」列出 12 个工具。可用 `recall_memory` 定位原文并用 `get_module_section` 读完一节后提交 `edit_module_document`。先用 `list_modules` 定位项目。如需新建且接入已获“允许新建模块”权限，可用 `create_module` 提交，成功后该接入自动获得新模块的读取和维护权限。读取 `get_module_index` 后按任务查阅。写入和整理目录需单独授权。完整调用顺序、分页和冲突处理见[知识模块说明](knowledge-modules.md)。
+「智能体接入 → 工具列表 → 知识模块」列出 16 个工具。可用 `recall_memory` 定位原文并用 `get_module_section` 读完一节后提交 `edit_module_document`。先用 `list_modules` 定位项目。如需新建且接入已获“允许新建模块”权限，可用 `create_module` 提交，成功后该接入自动获得新模块的读取和维护权限。读取 `get_module_index` 后按任务查阅。写入和整理目录需单独授权。完整调用顺序、分页和冲突处理见[知识模块说明](knowledge-modules.md)。
+
+知识维护使用 `check_module_health`、`get_maintenance_state`、`analyze_knowledge_changes` 和 `record_knowledge_review`。前三个只需模块读取权限，最后一个需要维护授权并服从审批设置。Git 在智能体获授权的工作区核对，HostHarbor 不会运行仓库命令。详见[健康检查与 Git 增量维护](knowledge-modules.md#健康检查与-git-增量维护)。
 
 `recall_memory` 支持 `mode` 和 `includeRelated`。自动模式默认启用 macOS 本地词向量，精确原词和技术标识优先走关键词。桌面关闭增强语义检索或无法编码时仍可使用关键词。核对 `modeUsed`、`degradedReason`、`hits` 与 `related`，一跳引用和事实状态只供定位。增强语义检索与事实引用开关只能在已解锁桌面修改。跨主题、结果不足或有争议时可指定 `deep`。在授权范围内扩展查询并合并多路候选，按正文证据、标题、时效和冲突重排。自动和深度模式按需缩短摘录。需要更多上下文时用 `get_module_section` 续读，或用 `hybrid` 保留固定窗口。每个接入最多同时保留 4 个检索请求，全局最多 16 个，含排队。遇到 `KNOWLEDGE_LIMIT` 时减少并发或缩小检索范围。详见[检索模式、引用及容量](knowledge-modules.md#本地检索设置与引用)。
 

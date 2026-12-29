@@ -1,3 +1,16 @@
+import {
+  type Maintenance,
+  type ReviewInput,
+  type ReviewPreview,
+  type HealthReport,
+  type Summary,
+  healthSchema,
+  stateSchema,
+  analyzeSchema,
+  reviewSchema,
+} from '../../shared/knowledge-maintenance'
+import { type HealthInput, type inspect, locate } from './health'
+import { Plans, applyReview, validateBindings, fresh } from './maintenance'
 import { knowledgeItemLimit } from '../../shared/knowledge-limits'
 import { sourceRoles } from './source-role'
 import { IndexCoordinator } from './coordinator'
@@ -46,7 +59,8 @@ type Pending = {
   updatedSectionId?: string
   request: KnowledgeRequest
   input: KnowledgeSave | KnowledgeChange
-  type: 'save' | 'change' | 'create'
+  type: 'save' | 'change' | 'create' | 'review'
+  maintenance?: ReviewPreview & { next: Maintenance }
   proposedModule?: KnowledgeModule
   digest: string
   before: KnowledgeDocument | null
@@ -80,9 +94,12 @@ export class KnowledgeService {
   private readonly engine: IndexCoordinator
   private legacySummaries = new Map<string, KnowledgeSummary & { bodyBytes: number }>()
   private clearIndex() {
+    this.plans.clear()
+    this.reports.clear()
     this.engine.invalidate()
   }
   private readonly revoke = (id: string) => {
+    this.plans.clear(id)
     this.engine.revoke(id)
     for (const [key, receipt] of this.receipts) if (receipt.profileId === id) this.receipts.delete(key)
   }
@@ -145,7 +162,8 @@ export class KnowledgeService {
       const growth = bytes.byteLength - Number(previous?.n ?? 0)
       const budget = kind === 'audit' || kind === 'outcome' ? knowledgeBudget : knowledgeBudget - auditReserve
       if (growth > 0 && this.usageBytes() + growth > budget) throw new AppError('KNOWLEDGE_LIMIT')
-      if (kind === 'document' || kind === 'module') this.engine.invalidate(moduleId, !!(value as { archived?: boolean }).archived)
+      if (kind === 'document' || kind === 'module')
+        this.engine.invalidate(moduleId, !!(value as { archived?: boolean }).archived)
       this.db
         .prepare(
           'INSERT INTO knowledge_records(id,kind,moduleId,revision,detail) VALUES(?,?,?,?,?) ON CONFLICT(kind,id) DO UPDATE SET moduleId=excluded.moduleId,revision=excluded.revision,detail=excluded.detail',
@@ -267,8 +285,28 @@ export class KnowledgeService {
         if (!d.archived && d.kind === 'document') row.count++
         row.updated = Math.max(row.updated, d.updatedAt)
       }
+    const maintenance: Record<string, Summary> = {}
+    if (options.catalog)
+      for (const m of modules) {
+        const info = this.read<Summary>('maintenance_summary', m.id) ?? { pending: 0 }
+        const report = this.read<{ stamp: string; at: number; count: number; partial: boolean }>('health_summary', m.id)
+        if (report) {
+          const version =
+            this.db.prepare("SELECT revision FROM knowledge_records WHERE id=? AND kind='maintenance'").get(m.id)
+              ?.revision ?? 0
+          info.health = { ...report, stale: report.stamp !== hash([this.moduleStamp(m.id), version]) }
+        }
+        maintenance[m.id] = info
+      }
     const usage = { bytes: this.usageBytes(), limit: knowledgeBudget }
-    return { stamp, modules, documents: options.catalog ? [] : documents, stats, usage }
+    return {
+      stamp,
+      modules,
+      ...(options.catalog ? { maintenance } : {}),
+      documents: options.catalog ? [] : documents,
+      stats,
+      usage,
+    }
   }
   getDesktop(raw: unknown) {
     const i = parse(knowledgeHistorySchema, raw)
@@ -307,6 +345,8 @@ export class KnowledgeService {
       this.db.prepare('DELETE FROM knowledge_records WHERE moduleId=?').run(input.id)
     })
     this.engine.invalidate(input.id)
+    this.reports.delete(input.id)
+    this.plans.forget(input.id)
     this.legacySummaries.clear()
     for (const [id, receipt] of this.receipts) if (expected.has(receipt.documentId)) this.receipts.delete(id)
   }
@@ -353,6 +393,9 @@ export class KnowledgeService {
         this.persist(this.newEntry(m, 'desktop', 'create module', ''))
       }
       // Never revive an old intent by changing settings back before the next poll.
+      if (old && (old.repository !== m.repository || old.workspace !== m.workspace)) {
+        this.saveMaintenance(m.id, { ...fresh(), version: this.maintenance(m.id).version + 1 })
+      }
       if (old && this.settings(old) !== this.settings(m)) {
         for (const pending of this.rows<Pending>('request', m.id)) this.validate(pending)
       }
@@ -492,7 +535,8 @@ export class KnowledgeService {
     const nextOffset = i.offset + i.pageSize < children.length ? i.offset + i.pageSize : null
     const meta = { moduleId: m.id, structureRevision: m.revision, etag, total: children.length, nextOffset }
     this.audit(profileId, 'index', m.id)
-    if (i.ifNoneMatch === etag) return { ...meta, notModified: true, entries: [], entry: undefined, assetReferences: [] }
+    if (i.ifNoneMatch === etag)
+      return { ...meta, notModified: true, entries: [], entry: undefined, assetReferences: [] }
     const roles = sourceRoles(children)
     const entry = !root
       ? undefined
@@ -640,6 +684,217 @@ export class KnowledgeService {
     })
     return this.indexStatus()
   }
+  private readonly plans = new Plans()
+  private readonly reports = new Map<string, { snapshot: string; report: ReturnType<typeof inspect> }>()
+  private maintenance(id: string) {
+    return this.read<Maintenance>('maintenance', id) ?? fresh()
+  }
+  private identity(profileId: string | undefined, moduleId: string, state: Maintenance) {
+    const profileRevision = profileId ? this.scope(profileId, moduleId).s.revision : 0
+    if (!profileId) this.activeModule(moduleId)
+    const snapshot = hash([this.moduleStamp(moduleId), state.version])
+    return { profileId: profileId ?? 'desktop', profileRevision, moduleId, snapshot }
+  }
+  private tracked(moduleId: string) {
+    return this.summaries(moduleId)
+      .filter((d) => d.kind !== 'folder' && this.visible(d))
+      .map((d) => ({ ...d, path: this.path(d) }))
+  }
+  private saveMaintenance(id: string, state: Maintenance) {
+    this.put('maintenance', id, id, state.version, state)
+    this.db.exec('UPDATE knowledge_usage SET generation=generation+1 WHERE id=1')
+    this.put('maintenance_summary', id, id, state.version, {
+      at: state.history[0]?.at,
+      pending: state.branches.reduce((n, b) => n + b.pending.length + b.unmapped.length, 0),
+    })
+    this.reports.delete(id)
+  }
+  maintenanceState(profileId: string | undefined, raw: unknown) {
+    const i = parse(stateSchema, raw)
+    if (profileId) this.scope(profileId, i.moduleId)
+    else this.activeModule(i.moduleId)
+    const state = this.maintenance(i.moduleId)
+    if (profileId) {
+      const visible = new Set(this.tracked(i.moduleId).map((d) => d.id))
+      state.bindings = state.bindings
+        .filter((b) => visible.has(b.documentId))
+        .map((b) => ({ ...b, dependsOn: b.dependsOn.filter((id) => visible.has(id)) }))
+      for (const b of state.branches) {
+        b.pending = b.pending.filter((d) => visible.has(d.documentId))
+        for (const [id, v] of Object.entries(b.verified)) {
+          if (!visible.has(id)) delete b.verified[id]
+          else for (const dep of Object.keys(v.dependencies)) if (!visible.has(dep)) delete v.dependencies[dep]
+        }
+      }
+    }
+    const { snapshot } = this.identity(profileId, i.moduleId, state)
+    const name = i.branch ?? state.mainBranch,
+      b = state.branches.find((x) => x.branch === name)
+    const end = i.offset + 20
+    const nextOffset =
+      Math.max(
+        state.bindings.length,
+        b?.pending.length ?? 0,
+        b?.unmapped.length ?? 0,
+        Object.keys(b?.verified ?? {}).length,
+      ) > end
+        ? end
+        : null
+    if (profileId) this.audit(profileId, 'maintenance-state', i.moduleId)
+    return {
+      snapshot,
+      version: state.version,
+      awaitingContent: this.pendingContent(i.moduleId)
+        .filter((p) => !profileId || p.request.profileId === profileId)
+        .map((p) => p.request.id),
+      mainBranch: state.mainBranch,
+      branch: name,
+      branches: state.branches.map((x) => x.branch),
+      commit: b?.commit,
+      target: b?.target,
+      completedAt: b?.at,
+      pending: b?.pending.slice(i.offset, end) ?? [],
+      pendingCount: b?.pending.length ?? 0,
+      unmapped: b?.unmapped.slice(i.offset, end) ?? [],
+      unmappedCount: b?.unmapped.length ?? 0,
+      bindingCount: state.bindings.length,
+      nextOffset,
+      ...(i.details
+        ? {
+            bindings: state.bindings
+              .slice(i.offset, end)
+              .map((b) => ({ ...b, path: this.path(this.document(i.moduleId, b.documentId)) })),
+            verified: Object.entries(b?.verified ?? {})
+              .slice(i.offset, end)
+              .map(([documentId, v]) => ({ documentId, ...v })),
+            history: state.history,
+          }
+        : {}),
+    }
+  }
+  async health(profileId: string | undefined, raw: unknown): Promise<HealthReport> {
+    const i = parse(healthSchema, raw),
+      id = i.moduleId
+    if (profileId) this.scope(profileId, id)
+    else this.activeModule(id)
+    const state = this.maintenance(id),
+      identity = this.identity(profileId, id, state)
+    const { snapshot } = identity
+    let report = this.reports.get(id)?.report
+    if (
+      (i.snapshot && i.snapshot !== snapshot) ||
+      (i.offset && (!report || this.reports.get(id)?.snapshot !== snapshot || i.snapshot !== snapshot))
+    )
+      throw new AppError('KNOWLEDGE_CHANGED')
+    if (!i.offset || !report) {
+      const docs = this.summaries(id).filter((d) => this.visible(d))
+      const context: HealthInput = {
+        now: Date.now(),
+        ignored: state.ignored,
+        bindings: state.bindings,
+        verified: state.branches.find((b) => b.branch === state.mainBranch)?.verified ?? {},
+        emptyFolders: docs
+          .filter((d) => d.kind === 'folder' && !docs.some((c) => c.parentId === d.id))
+          .map((d) => ({ doc: this.document(id, d.id), path: this.path(d) })),
+      }
+      const value = await this.retrieve(profileId, { moduleId: id, query: 'health' }, false, context)
+      if (!value.health || this.identity(profileId, id, this.maintenance(id)).snapshot !== snapshot)
+        throw new AppError('KNOWLEDGE_CHANGED')
+      report = value.health
+      if (this.reports.size >= 8) this.reports.delete(this.reports.keys().next().value!)
+      this.reports.set(id, { snapshot, report })
+      this.transaction(() => {
+        this.put('health_summary', id, id, 1, {
+          stamp: snapshot,
+          at: report!.scannedAt,
+          count: report!.findings.length,
+          partial: report!.truncated,
+        })
+        this.db.exec('UPDATE knowledge_usage SET generation=generation+1 WHERE id=1')
+      })
+    }
+    this.audit(profileId ?? 'desktop', 'health', id)
+    const { findings, ...meta } = report
+    const counts = { error: 0, warning: 0, info: 0 }
+    for (const f of findings) counts[f.severity]++
+    const selected = findings.filter(
+      (f) => (i.scope === 'all' || f.group === i.scope) && (!i.severity || f.severity === i.severity),
+    )
+    const end = i.offset + i.pageSize
+    return {
+      ...meta,
+      snapshot,
+      counts,
+      total: selected.length,
+      nextOffset: end < selected.length ? end : null,
+      findings: selected.slice(i.offset, end).map((f) => (i.compact ? { ...f, target: f.target?.slice(0, 100) } : f)),
+    }
+  }
+  analyze(profileId: string, raw: unknown) {
+    const i = parse(analyzeSchema, raw),
+      { m } = this.scope(profileId, i.moduleId)
+    if (m.repository !== i.repository) throw new AppError('KNOWLEDGE_CHANGED')
+    const state = this.maintenance(i.moduleId)
+    const result = this.plans.analyze(this.identity(profileId, m.id, state), state, i, this.tracked(m.id))
+    if (result.complete)
+      for (const item of result.impacts) {
+        const binding = state.bindings.find((b) => b.documentId === item.documentId)
+        if (binding?.headingPath) item.sectionId = locate(this.document(m.id, item.documentId), binding)?.sectionId
+      }
+    this.audit(profileId, 'impact', m.id)
+    return result
+  }
+  private pendingContent(moduleId: string) {
+    return this.rows<Pending>('request', moduleId).filter((p) => {
+      if (p.type === 'review') return false
+      this.validate(p)
+      return p.request.state === 'awaiting_approval'
+    })
+  }
+  private prepareReview(profileId: string, i: ReviewInput) {
+    const current = this.maintenance(i.moduleId),
+      identity = this.identity(profileId, i.moduleId, current)
+    if (i.snapshot !== identity.snapshot) throw new AppError('KNOWLEDGE_CHANGED')
+    const plan = i.planId ? this.plans.get(i.planId, identity) : undefined
+    if (plan && this.pendingContent(i.moduleId).length) throw new AppError('KNOWLEDGE_CHANGED')
+    if (i.ignore?.length) {
+      const scan = this.reports.get(i.moduleId)
+      if (scan?.snapshot !== i.snapshot || i.ignore.some((id) => !scan.report.findings.some((f) => f.id === id)))
+        throw new AppError('KNOWLEDGE_CHANGED')
+    }
+    for (const r of i.reviews ?? [])
+      if (r.result === 'updated') {
+        const receipt = r.readReceipt ? this.receipts.get(r.readReceipt) : undefined
+        if (
+          !receipt?.complete ||
+          receipt.profileId !== profileId ||
+          receipt.profileRevision !== identity.profileRevision ||
+          receipt.expiresAt <= Date.now() ||
+          receipt.documentId !== r.documentId ||
+          receipt.revision !== r.revision ||
+          (receipt.sectionId &&
+            receipt.sectionId !== plan?.impacts.find((x) => x.documentId === r.documentId)?.sectionId)
+        )
+          throw new AppError('KNOWLEDGE_READ_REQUIRED')
+      }
+    const docs = this.tracked(i.moduleId)
+    const next = applyReview(current, i, docs, plan)
+    const summary = {
+      previousMain: current.mainBranch,
+      head: plan?.headCommit,
+      base: current.branches.find((b) => b.branch === i.branch)?.commit,
+      pending: next.history[0].pending,
+      checked: next.history[0].checked,
+      documents: docs
+        .filter((d) => i.bindings?.some((x) => x.documentId === d.id) || i.reviews?.some((x) => x.documentId === d.id))
+        .map((d) => ({ id: d.id, path: d.path })),
+      priorBindings: current.bindings.filter((b) => i.bindings?.some((x) => x.documentId === b.documentId)),
+      dismissed: this.reports.get(i.moduleId)?.report.findings.filter((f) => i.ignore?.includes(f.id)),
+      unmapped: plan?.unmapped,
+    }
+    return { next, input: i, summary }
+  }
+
   async graph(raw: unknown) {
     const { moduleId } = parse(z.object({ moduleId: z.string().uuid() }).strict(), raw)
     return (await this.retrieve(undefined, { moduleId, query: 'graph' }, true)).graph!
@@ -650,11 +905,15 @@ export class KnowledgeService {
   // A workspace generation also changes on unrelated edits. Fingerprint the
   // module and every document revision, including folders and archived items.
   private moduleStamp(moduleId: string) {
-    return hash(this.db.prepare(
-      "SELECT kind,id,revision FROM knowledge_records WHERE moduleId=? AND kind IN ('document','module') ORDER BY kind,id",
-    ).all(moduleId))
+    return hash(
+      this.db
+        .prepare(
+          "SELECT kind,id,revision FROM knowledge_records WHERE moduleId=? AND kind IN ('document','module') ORDER BY kind,id",
+        )
+        .all(moduleId),
+    )
   }
-  private async retrieve(profileId: string | undefined, raw: unknown, graph = false) {
+  private async retrieve(profileId: string | undefined, raw: unknown, graph = false, health?: HealthInput) {
     const input = parse(recallSchema, raw)
     const { moduleId, folderId } = input
     const revision = profileId ? this.scope(profileId, moduleId).s.revision : undefined
@@ -676,16 +935,16 @@ export class KnowledgeService {
       const folder = this.document(moduleId, folderId)
       if (folder.kind !== 'folder' || !this.visible(folder)) throw new AppError('NOT_FOUND')
     }
-    const scope = hash([moduleId, folderId, options]),
+    const scope = hash([moduleId, folderId, options, !!health]),
       key = hash([scope, stamp])
     const value = await this.engine.run(
-      { scope, key, input, options, graph },
+      { scope, key, input, options, graph, health },
       async () => {
         const sources: Source[] = []
         const docs = this.summaries(moduleId)
         const aliases = new Map<string, string>()
         for (const d of docs) {
-          if (d.kind !== 'document') continue
+          if (d.kind !== 'document' && !(health && d.kind === 'entry')) continue
           const path = this.path(d)
           for (const name of names(d.title, d.filename, path)) aliases.set(name, aliases.has(name) ? '' : d.id)
           if (!this.visible(d)) continue
@@ -1082,16 +1341,18 @@ export class KnowledgeService {
         throw new AppError('KNOWLEDGE_CONFLICT')
     }
   }
-  submit(profileId: string, type: 'save' | 'change' | 'create' | 'edit', raw: unknown) {
+  submit(profileId: string, type: 'save' | 'change' | 'create' | 'edit' | 'review', raw: unknown) {
     if (this.halted) throw new AppError('STORAGE_FAILED')
     const i =
-      type === 'edit'
-        ? parse(sectionEditSchema, raw)
-        : type === 'create'
-          ? parse(moduleCreateSchema, raw)
-          : type === 'save'
-            ? parse(moduleDocumentSaveSchema, raw)
-            : parse(moduleChangeSchema, raw)
+      type === 'review'
+        ? parse(reviewSchema, raw)
+        : type === 'edit'
+          ? parse(sectionEditSchema, raw)
+          : type === 'create'
+            ? parse(moduleCreateSchema, raw)
+            : type === 'save'
+              ? parse(moduleDocumentSaveSchema, raw)
+              : parse(moduleChangeSchema, raw)
     const s = this.operations.knowledgeScope(profileId)
     if (!('moduleId' in i) && !s.canCreate) throw new AppError('ACCESS_DENIED')
     const digest = hash({ type, input: i }),
@@ -1108,9 +1369,15 @@ export class KnowledgeService {
     if (policy.denyExecution || policy.mode === 'paused') throw new AppError('ACCESS_DENIED')
     const now = Date.now()
     let m: KnowledgeModule, after: KnowledgeDocument, before: KnowledgeDocument | null, input: Pending['input']
+    let maintenance: Pending['maintenance']
     let section: KnowledgeRequest['section']
     let updatedSectionId: string | undefined
-    if ('moduleId' in i) {
+    if ('expectedVersion' in i) {
+      m = this.scope(profileId, i.moduleId, true).m
+      maintenance = this.prepareReview(profileId, i)
+      before = after = this.document(m.id, m.entryId)
+      input = { moduleId: m.id, reason: i.reason, requestKey: i.requestKey, markdown: after.markdown }
+    } else if ('moduleId' in i) {
       m = this.scope(profileId, i.moduleId, true).m
       if ('sectionReceipt' in i) {
         const d = this.document(i.moduleId, i.documentId)
@@ -1167,6 +1434,7 @@ export class KnowledgeService {
     const count = this.db.prepare("SELECT count(*) AS n FROM knowledge_records WHERE kind='request'").get()!
     if (Number(count.n) >= 100 && this.pendingIds().length >= 100) throw new AppError('KNOWLEDGE_LIMIT')
     const request: KnowledgeRequest = {
+      ...(maintenance ? { maintenance: true } : {}),
       ...(section ? { section } : {}),
       ...(type === 'create' ? { createsModule: true } : {}),
       id: randomUUID(),
@@ -1183,6 +1451,7 @@ export class KnowledgeService {
       expiresAt: Math.min(now + 300000, s.expiresAt ?? Infinity),
     }
     const p: Pending = {
+      maintenance,
       request,
       input,
       type: type === 'edit' ? 'save' : type,
@@ -1253,7 +1522,15 @@ export class KnowledgeService {
       )
         throw new AppError('KNOWLEDGE_CHANGED')
       if (p.type === 'create') this.checkNewModule(p.proposedModule!, s)
-      else this.checkPlacement(p.after)
+      else if (p.type === 'review') {
+        if (
+          !p.maintenance ||
+          (p.maintenance.input.planId && this.pendingContent(p.request.moduleId).length) ||
+          this.identity(p.request.profileId, p.request.moduleId, this.maintenance(p.request.moduleId)).snapshot !==
+            p.maintenance.input.snapshot
+        )
+          throw new AppError('KNOWLEDGE_CHANGED')
+      } else this.checkPlacement(p.after)
     } catch {
       p.request.state = 'invalidated'
       this.finish(p)
@@ -1319,7 +1596,7 @@ export class KnowledgeService {
       )
       .slice(0, 100)
   }
-  review(raw: unknown) {
+  review(raw: unknown): import('../../shared/knowledge').KnowledgeReview {
     const i = parse(knowledgeRequestSchema, raw),
       p = this.pending(i.requestId)
     this.validate(p)
@@ -1328,6 +1605,9 @@ export class KnowledgeService {
     return {
       request: p.request,
       proposedModule: p.proposedModule,
+      ...(p.maintenance && p.request.state === 'awaiting_approval'
+        ? { maintenance: { input: p.maintenance.input, summary: p.maintenance.summary } }
+        : {}),
       before: p.request.state === 'awaiting_approval' ? p.before : null,
       after: p.request.state === 'awaiting_approval' ? p.after : null,
     }
@@ -1348,13 +1628,17 @@ export class KnowledgeService {
         this.put('module', m.id, m.id, m.revision, m)
         this.persist(p.after)
         this.operations.grantCreatedModule(p.request.profileId, m.id)
-      } else this.commit(p.before, p.after)
-      this.audit(p.request.profileId, 'write', p.request.moduleId, p.after.id, p.after.revision)
+      } else if (p.type === 'review') this.saveMaintenance(p.request.moduleId, p.maintenance!.next)
+      else this.commit(p.before, p.after)
+      if (p.maintenance)
+        this.audit(p.request.profileId, 'maintenance-review', p.request.moduleId, undefined, p.maintenance.next.version)
+      else this.audit(p.request.profileId, 'write', p.request.moduleId, p.after.id, p.after.revision)
       p.request = {
         ...p.request,
         state: 'succeeded',
-        documentId: p.after.id,
-        revision: p.after.revision,
+        ...(p.maintenance
+          ? { revision: p.maintenance.next.version }
+          : { documentId: p.after.id, revision: p.after.revision }),
         ...(p.updatedSectionId ? { sectionId: p.updatedSectionId } : {}),
       }
       this.finish(p)
@@ -1366,7 +1650,16 @@ export class KnowledgeService {
     return this.activeRequests().map((r) => r.id)
   }
   portable(): KnowledgePortable {
-    return { modules: this.rows<KnowledgeModule>('module'), documents: this.rows<KnowledgeDocument>('document') }
+    const modules = this.rows<KnowledgeModule>('module')
+    const maintenance = modules.flatMap((m) => {
+      const { bindings, mainBranch } = this.maintenance(m.id)
+      return bindings.length || mainBranch ? [{ moduleId: m.id, bindings, mainBranch }] : []
+    })
+    return {
+      modules,
+      documents: this.rows<KnowledgeDocument>('document'),
+      ...(maintenance.length ? { maintenance } : {}),
+    }
   }
   restorePortable(raw: unknown, assetMap: Map<string, string>) {
     const p = parse(knowledgePortableSchema, raw),
@@ -1406,6 +1699,23 @@ export class KnowledgeService {
           updatedBy: 'desktop',
           reason: 'restore backup',
         })
+      for (const rules of p.maintenance ?? []) {
+        const id = ids.get(rules.moduleId)
+        if (!id || !p.modules.some((m) => m.id === rules.moduleId)) throw new AppError('BACKUP_INVALID')
+        validateBindings(
+          rules.bindings,
+          p.documents.filter((d) => d.moduleId === rules.moduleId),
+        )
+        this.saveMaintenance(id, {
+          ...fresh(),
+          mainBranch: rules.mainBranch,
+          bindings: rules.bindings.map((b) => ({
+            ...b,
+            documentId: ids.get(b.documentId)!,
+            dependsOn: b.dependsOn.map((d) => ids.get(d)!),
+          })),
+        })
+      }
       return p.modules.length
     })
   }

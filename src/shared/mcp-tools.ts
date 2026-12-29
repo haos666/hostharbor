@@ -49,15 +49,19 @@ export interface ToolGuide {
 }
 const knowledgeModuleId='33333333-3333-4333-8333-333333333333',knowledgeDocumentId='44444444-4444-4444-8444-444444444444'
 const knowledgeExamples:Record<keyof typeof knowledgeToolDefinitions,Record<string,unknown>>={
+  check_module_health:{moduleId:knowledgeModuleId,compact:true},
+  get_maintenance_state:{moduleId:knowledgeModuleId,details:true},
+  analyze_knowledge_changes:{moduleId:knowledgeModuleId,repository:'<repository>',branch:'<branch>',headCommit:'a'.repeat(40),mode:'full',changes:[{path:'src/example.ts',status:'M'}]},
+  record_knowledge_review:{moduleId:knowledgeModuleId,expectedVersion:0,snapshot:'a'.repeat(64),bindings:[{documentId:knowledgeDocumentId,paths:['src/**']}],reason:'<reason>',requestKey:'synthetic-review'},
   recall_memory:{moduleId:knowledgeModuleId,query:'<question>',mode:'auto',includeRelated:true},
   get_module_section:{moduleId:knowledgeModuleId,documentId:knowledgeDocumentId,revision:1},
   edit_module_document:{moduleId:knowledgeModuleId,documentId:knowledgeDocumentId,revision:1,sectionId:'a'.repeat(64),sectionReceipt:'55555555-5555-4555-8555-555555555555',operation:'append_body',content:'<verified-content>',reason:'<reason>',requestKey:'synthetic-edit'},
   create_module:{name:'<project-name>',reason:'<project-initialization-reason>',requestKey:'synthetic-knowledge-create'},list_modules:{query:'<project-name>'},get_module_index:{moduleId:knowledgeModuleId},search_module:{moduleId:knowledgeModuleId,query:'<technical-term>'},get_module_document:{moduleId:knowledgeModuleId,documentId:knowledgeDocumentId},save_module_document:{moduleId:knowledgeModuleId,title:'<topic-title>',filename:'topic.md',summary:'<when-to-read>',keywords:['<keyword>'],markdown:'# <topic>',reason:'<verified-change>',requestKey:'synthetic-knowledge-save'},change_module_structure:{moduleId:knowledgeModuleId,action:'create_folder',title:'<folder-title>',filename:'topics',reason:'<organization-reason>',requestKey:'synthetic-knowledge-folder'},list_module_versions:{moduleId:knowledgeModuleId,documentId:knowledgeDocumentId},get_module_write:{requestId:knowledgeDocumentId}}
 const knowledgeGuides=Object.fromEntries(Object.entries(knowledgeToolDefinitions).map(([toolName,tool])=>{
   const name=toolName as keyof typeof knowledgeToolDefinitions
-  const write=name==='edit_module_document'||name==='create_module'||name==='save_module_document'||name==='change_module_structure'
+  const write=name==='record_knowledge_review'||name==='edit_module_document'||name==='create_module'||name==='save_module_document'||name==='change_module_structure'
   const parameters=Object.keys(z.toJSONSchema(tool.inputSchema,{io:'input'}).properties??{}).map(key=>
-    [key,guideText[`knowledge.param.${key}` as keyof typeof guideText]])
+    [key,guideText[(name==='analyze_knowledge_changes'&&key==='mode'?'knowledge.param.analysisMode':`knowledge.param.${key}`) as keyof typeof guideText]])
   return [name,{
     title:guideText[`knowledge.tool.${name}.title`],group:'knowledge',
     summary:guideText[`knowledge.tool.${name}.summary`],result:guideText[`knowledge.tool.${name}.result`],

@@ -1,3 +1,4 @@
+import { maintenanceTools,portableRules,type Summary,type ReviewPreview } from './knowledge-maintenance'
 import { knowledgeItemLimit } from './knowledge-limits'
 import { z } from 'zod'
 const id = z.string().uuid(),
@@ -216,6 +217,7 @@ export const knowledgeRequestSchema = z.object({ requestId: id, compact: z.boole
 export type KnowledgeSave = z.infer<typeof moduleDocumentSaveSchema>
 export type KnowledgeChange = z.infer<typeof moduleChangeSchema>
 export interface KnowledgeRequest {
+  maintenance?:boolean
   sectionId?: string
   section?: { headingPath: string[]; line: number; operation: 'append_body' | 'replace_body' }
   createsModule?: boolean
@@ -235,12 +237,14 @@ export interface KnowledgeRequest {
   revision?: number
 }
 export interface KnowledgeReview {
+  maintenance?: ReviewPreview
   proposedModule?: KnowledgeModule
   request: KnowledgeRequest
   before: KnowledgeDocument | null
   after: KnowledgeDocument | null
 }
 export interface KnowledgeWorkspace {
+  maintenance?: Record<string,Summary>
   stats?: Record<string, { count: number; updated: number }>
   usage?: { bytes: number; limit: number }
   stamp: string
@@ -250,6 +254,7 @@ export interface KnowledgeWorkspace {
 export const knowledgePortableSchema = z
   .object({
     modules: z.array(moduleSchema).max(100),
+    maintenance:z.array(portableRules).max(100).optional(),
     documents: z.array(knowledgeDocumentSchema).max(knowledgeItemLimit),
   })
   .strict()
@@ -258,10 +263,12 @@ export const knowledgeInstructions = `Knowledge modules are shared project memor
 Resolve the project with list_modules. Check all supplied hints, matchedBy, permissions and pagination. Hints only aid matching. Ask if ambiguous. Empty results may mean missing access or archive. Avoid duplicates. Only use create_module with user intent and canCreate. On success read get_module_index with the returned moduleId. If knowledgeCatalog tools are missing refresh tools/list or reconnect.
 Prefer compact:true where supported. Skip known directory pages unless refreshing. Revalidate identical pages via ifNoneMatch=etag. Reuse only on notModified, never reuse write receipts. Page with structureRevision. Restart listing on KNOWLEDGE_CHANGED.
 Start with recall_memory auto. Use deep for compound, weak or conflicting matches, hybrid for wider results, search_module for literals. Check modeUsed, degradedReason, versions and lines. Use otherSections or includeRelated for context. Use preferPrimary only for primary-only questions. sourceRole is a hint. Check all sources and cite conflicting current values separately. Avoid deprecated claims.
+For project changes get_maintenance_state, verify local Git branch, ancestor, name-status including renames and working tree. Mark uncommitted changes worktree=true. Send only relative paths and optional final file digests to analyze_knowledge_changes. Review impacted topics and unmapped additions. After editing, verify, refresh the plan and record_knowledge_review with current version and snapshot. Recheck sources independently. Run check_module_health when requested. Never treat incomplete scans or pending reviews as current.
 Maintain existing topics. Record verified facts, scope, verification date/method and decisions. Mark uncertainty. Replace stale claims. Link [[relative/path.md]]. Use - [category] key: value; verified: YYYY-MM-DD and optional keywords role:primary or role:supplement.
 Use returned IDs. Read all pages with revision, readSession and nextCursor. For one body use get_module_section then edit_module_document with sectionReceipt. Verify directly with returned revision and sectionId. For full or structural Markdown edits use get_module_document then save_module_document with complete markdown and readReceipt. Omit unchanged metadata. Never replace partial reads or write generated directories. On KNOWLEDGE_READ_REQUIRED restart at cursor 0. Reread and merge conflicts. Use change_module_structure for moves and restoration, list_module_versions for history.
 Writes require grants, reason, requestKey and applicable revision. Global policy applies. Approval is default. Only succeeded means saved. For awaiting_approval ask for desktop review and query get_module_write with original requestId at most once per 10 seconds for 3 minutes, then wait. On lost responses retry identical parameters with the same key only. Never resubmit rejected or invalidated requests. Stop on denial, lock or revocation and explain without switching channels.`
 export const knowledgeToolDefinitions = {
+  ...maintenanceTools,
   recall_memory: {
     description:
       'Search one authorized module or folder using local Chinese and technical keyword ranking. Returns one bounded excerpt per document with documentId, revision, sectionId, heading path and lines. otherSections lists up to three additional section IDs and heading lines for get_module_section. No writing receipt. Auto uses local word vectors by default unless disabled in desktop settings or unavailable. Exact matches and technical identifiers stay lexical in auto mode. Deep splits compound queries, uses scoped title/keyword expansion and reranks locally. Auto and deep adapt excerpts and may return fewer results than limit. Hybrid keeps a fixed window. Check modeUsed and degradedReason. Read full sections for context before relying on partial evidence. includeRelated requests bounded one-hop links within the same scope. compact omits empty fields and ranking metadata. sourceRole is an explicit keyword or a sibling title hint. preferPrimary skips matching paired supplements for primary-only tasks. Check omittedSupplements. For conflicts query all sources without this flag. Report each conflicting value with its citation. Never silently choose a winner. Check deprecated facts against current sources.',
@@ -319,7 +326,7 @@ export const knowledgeToolDefinitions = {
   },
   get_module_write: {
     description:
-      'Query the original owned knowledge write request by requestId. Returns state and successful documentId/revision, no bodies. awaiting_approval: ask user to review, poll no faster than 10 seconds for at most 3 minutes; stop on rejected/invalidated. Never create a replacement request to bypass a terminal outcome.',
+      'Query the original owned knowledge write request by requestId. Returns state and successful documentId/revision, or maintenance=true and new maintenance version as revision. No bodies. awaiting_approval: ask user to review, poll no faster than 10 seconds for at most 3 minutes; stop on rejected/invalidated. Never create a replacement request to bypass a terminal outcome.',
     inputSchema: knowledgeRequestSchema,
   },
 } as const

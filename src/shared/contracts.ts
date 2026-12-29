@@ -29,7 +29,7 @@ export interface HostHarborApi {
   deleteAsset(input:{id:string;revision:number}):Promise<Result<void>>
   getAssetTags():Promise<Result<ServerTags>>
   saveAssetTags(input:ServerTags):Promise<Result<ServerTags>>
-  copyKnowledgeTask(): Promise<Result<void>>
+  copyKnowledgeTask(moduleId?:string): Promise<Result<void>>
   knowledge(input: import('./knowledge-api').KnowledgeCommand): Promise<Result<unknown>>
   listAssetWrites():Promise<Result<import('./assets').AssetWriteRequest[]>>
   getAssetWriteReview(id:string):Promise<Result<import('./assets').AssetWriteReview>>

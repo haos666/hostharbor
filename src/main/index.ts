@@ -101,11 +101,11 @@ else {
     })
     const handlers: Record<string, (payload: unknown) => Promise<unknown>> = {
       'knowledge:copy-task': async payload => {
-        if (payload !== undefined) throw new AppError('INVALID_INPUT')
+        if(payload!==undefined&&(typeof payload!=='string'||!(/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(payload))))throw new AppError('INVALID_INPUT')
         const revision = security.lockRevision
         const state = await core.call<{ vault: AppStatus['vault'] }>('status')
         if (state.vault !== 'unlocked' || revision !== security.lockRevision) throw new AppError('VAULT_LOCKED')
-        await clipboard.writeText(knowledgeSetupTask())
+        await clipboard.writeText(knowledgeSetupTask(payload))
       },
       'knowledge:command': p=>core.call('knowledge',p),
       'inspection:ignore': p => core.call('ignoreInspectionFinding',p),

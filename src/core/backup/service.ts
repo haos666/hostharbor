@@ -103,7 +103,7 @@ export class BackupService {
     const proxyRow=this.db.prepare('SELECT value FROM metadata WHERE key=?').get('socks-proxies:v1');if(proxyRow)digest.update(proxyRow.value as Uint8Array)
     for(const row of this.db.prepare('SELECT * FROM asset_documents ORDER BY id').all())digest.update(JSON.stringify(row))
     const assetTags=this.db.prepare('SELECT value FROM metadata WHERE key=?').get(assetTagsKey);if(assetTags)digest.update(assetTags.value as Uint8Array)
-    for(const row of this.db.prepare("SELECT * FROM knowledge_records WHERE kind IN ('module','document') ORDER BY kind,id").iterate()){
+    for(const row of this.db.prepare("SELECT * FROM knowledge_records WHERE kind IN ('module','document','maintenance') ORDER BY kind,id").iterate()){
       const detail=row.detail as Uint8Array
       digest.update(JSON.stringify([row.kind,row.moduleId,row.id,row.revision,detail.byteLength]))
       digest.update(detail)
@@ -137,7 +137,7 @@ export class BackupService {
       // Check portable knowledge before materializing every body. Exclude versions,
       // grants, audit and caches. The envelope also checks the final serialized bytes.
       const knowledgeBytes = this.db.prepare(
-        "SELECT coalesce(sum(length(detail)),0) AS n FROM knowledge_records WHERE kind IN ('module','document')",
+        "SELECT coalesce(sum(length(detail)),0) AS n FROM knowledge_records WHERE kind IN ('module','document','maintenance')",
       ).get()!
       if (Number(knowledgeBytes.n)>maxBackupBytes) throw new AppError('BACKUP_LIMIT')
       const data = this.snapshot(), counts = this.counts(data), plain = Buffer.from(JSON.stringify(data))
@@ -281,7 +281,7 @@ export class BackupService {
             const saved=library.save({name:asset.name,markdown:asset.markdown,tagIds:[]});restoredAssets.set(asset.id,saved.id);result.assets=(result.assets??0)+1
           }
           if(p.assetTags&&restoredAssets.size)library.restoreTags(p.assetTags,restoredAssets)
-          if(p.knowledge){const modules=p.knowledge.modules.filter(m=>selected.has(m.id)),moduleIds=new Set(modules.map(m=>m.id)),knowledge=new KnowledgeService(this.operations);try{result.knowledge=knowledge.restorePortable({modules,documents:p.knowledge.documents.filter(d=>moduleIds.has(d.moduleId))},new Map([...plan.assetMap,...restoredAssets]))}finally{knowledge.close()}}
+          if(p.knowledge){const modules=p.knowledge.modules.filter(m=>selected.has(m.id)),moduleIds=new Set(modules.map(m=>m.id)),knowledge=new KnowledgeService(this.operations);try{result.knowledge=knowledge.restorePortable({modules,maintenance:p.knowledge.maintenance?.filter(b=>moduleIds.has(b.moduleId)),documents:p.knowledge.documents.filter(d=>moduleIds.has(d.moduleId))},new Map([...plan.assetMap,...restoredAssets]))}finally{knowledge.close()}}
           this.db.exec('COMMIT')
         }catch(error){this.db.exec('ROLLBACK');throw error}
         result.skipped=p.credentials.length+p.servers.length+(p.assets?.length??0)+(p.knowledge?.modules.length??0)-result.credentials-result.servers-(result.assets??0)-(result.knowledge??0)

@@ -52,7 +52,7 @@ async function dispatch(method: string, payload: unknown): Promise<unknown> {
   if (!desktopPublicMethods.has(method)) desktop.assertOpen()
   switch (method) {
     case 'knowledge': {
-      const i=parse(z.object({action:z.enum(['recall','indexStatus','indexActivity','configureIndex','clearIndex','rebuildIndex','graph','workspace','workspaceStamp','getDocument','saveModule','deleteModule','saveDocument','change','versions','restoreVersion','requests','review','decide']),payload:z.unknown().optional()}).strict(),payload)
+      const i=parse(z.object({action:z.enum(['recall','indexStatus','indexActivity','configureIndex','clearIndex','rebuildIndex','health','maintenanceState','graph','workspace','workspaceStamp','getDocument','saveModule','deleteModule','saveDocument','change','versions','restoreVersion','requests','review','decide']),payload:z.unknown().optional()}).strict(),payload)
       switch(i.action){
         case 'getDocument': return knowledge.getDesktop(i.payload)
         case 'indexStatus': return knowledge.indexStatus()
@@ -60,6 +60,8 @@ async function dispatch(method: string, payload: unknown): Promise<unknown> {
         case 'clearIndex': return knowledge.clearMemory()
         case 'configureIndex': return knowledge.configureIndex(i.payload)
         case 'rebuildIndex': return knowledge.rebuildIndex(i.payload)
+        case 'health': return knowledge.health(undefined,i.payload)
+        case 'maintenanceState': return knowledge.maintenanceState(undefined,i.payload)
         case 'graph': return knowledge.graph(i.payload)
         case 'recall': return knowledge.recall(undefined,i.payload)
         case 'workspace': return knowledge.workspace(i.payload)

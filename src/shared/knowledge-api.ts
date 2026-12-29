@@ -9,6 +9,8 @@ export interface KnowledgeCommand {
     | 'clearIndex'
     | 'rebuildIndex'
     | 'graph'
+    | 'health'
+    | 'maintenanceState'
     | 'workspaceStamp'
     | 'getDocument'
     | 'saveModule'

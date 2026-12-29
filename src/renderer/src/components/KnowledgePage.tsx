@@ -1,3 +1,4 @@
+import { KnowledgeMaintenance, ReviewDetails } from './KnowledgeMaintenance'
 import { useLayoutEffect, useEffect, useRef, useState } from 'react'
 import { BookOpen, X, Settings, ArrowLeft, LoaderCircle, Search } from 'lucide-react'
 import type { AppStatus, AccessProfile } from '../../../shared/contracts'
@@ -49,6 +50,7 @@ export function KnowledgePage({
     [width, setWidth] = useState(244),
     [query, setQuery] = useState(''),
     [archived, setArchived] = useState(false),
+    [maintenanceOpen, setMaintenanceOpen] = useState(false),
     [graphOpen, setGraphOpen] = useState(false),
     [searching, setSearching] = useState(false),
     [focusLine, setFocusLine] = useState<number>(),
@@ -151,6 +153,7 @@ export function KnowledgePage({
     setModuleId('')
     setFocusLine(undefined)
     setSearching(false)
+    setMaintenanceOpen(false)
     setGraphOpen(false)
     setSelected(null)
     setDraft(null)
@@ -174,7 +177,12 @@ export function KnowledgePage({
       return next
     })
   }
-  async function showDocument(target: KnowledgeModule, id: string, documents: KnowledgeSummary[], hit?: RecallHit) {
+  async function showDocument(
+    target: KnowledgeModule,
+    id: string,
+    documents: KnowledgeSummary[],
+    hit?: Pick<RecallHit, 'revision' | 'matchLine'>,
+  ) {
     const epoch = generation.current
     const d = await knowledgeCall<KnowledgeDocument>('getDocument', { moduleId: target.id, documentId: id })
     if (epoch !== generation.current) return
@@ -387,6 +395,15 @@ export function KnowledgePage({
             {m.archived && <small>{msg('knowledge.archived')}</small>}
             <div className="knowledge-actions">
               {!m.archived && (
+                <button
+                  className="text-button maintenance-open"
+                  disabled={busy}
+                  onClick={() => setMaintenanceOpen(true)}
+                >
+                  {msg('maintenance.title')}
+                </button>
+              )}
+              {!m.archived && (
                 <button className="text-button memory-open" disabled={busy} onClick={() => setGraphOpen(true)}>
                   {msg('knowledge.relations')}
                 </button>
@@ -418,6 +435,20 @@ export function KnowledgePage({
               </button>
             </div>
           </header>
+          {maintenanceOpen && !m.archived && (
+            <KnowledgeMaintenance
+              moduleId={m.id}
+              dismiss={() => setMaintenanceOpen(false)}
+              notify={setNotice}
+              select={(f) => {
+                setMaintenanceOpen(false)
+                navigate(
+                  () =>
+                    void job(() => showDocument(m, f.documentId, docs, { revision: f.revision, matchLine: f.line })),
+                )
+              }}
+            />
+          )}
           {graphOpen && !m.archived && (
             <RelationDialog
               moduleId={m.id}
@@ -1066,6 +1097,7 @@ export function KnowledgeApprovals({
               <div key={r.id}>
                 <span>
                   <strong>
+                    {r.maintenance && msg('maintenance.review') + ' · '}
                     {r.createsModule && msg('knowledge.tool.create_module.title') + ' · '}
                     {r.moduleName && r.moduleName + ' / '}
                     {r.path ?? r.name}
@@ -1114,7 +1146,9 @@ export function KnowledgeApprovals({
                 {review.after?.revision}
               </p>
             )}
-            {review.request.state === 'awaiting_approval' && review.after ? (
+            {review.maintenance ? (
+              <ReviewDetails review={review.maintenance} />
+            ) : review.request.state === 'awaiting_approval' && review.after ? (
               <>
                 {review.proposedModule && (
                   <>
@@ -1266,7 +1300,9 @@ function RecallDialog({
             <div key={hit.documentId} className="knowledge-search-group">
               <button className="knowledge-evidence" onClick={() => select(hit)}>
                 <strong>
-                  {hit.sourceRole && <>{msg(hit.sourceRole === 'primary' ? 'knowledge.primary' : 'knowledge.supplement')} · </>}
+                  {hit.sourceRole && (
+                    <>{msg(hit.sourceRole === 'primary' ? 'knowledge.primary' : 'knowledge.supplement')} · </>
+                  )}
                   {hit.path} · {msg('knowledge.sectionLine', { line: hit.matchLine })}
                 </strong>
                 <small>{hit.headingPath.join(' / ')}</small>
@@ -1282,7 +1318,11 @@ function RecallDialog({
                 <div className="memory-row">
                   {msg('knowledge.otherSections')}
                   {hit.otherSections.map(({ sectionId, line }) => (
-                    <button key={sectionId} className="text-button" onClick={() => select({ ...hit, sectionId, matchLine: line })}>
+                    <button
+                      key={sectionId}
+                      className="text-button"
+                      onClick={() => select({ ...hit, sectionId, matchLine: line })}
+                    >
                       {msg('knowledge.sectionLine', { line })}
                     </button>
                   ))}

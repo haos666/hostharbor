@@ -100,6 +100,10 @@ export class LocalMcpServer {
                 ...(value.state === 'awaiting_approval' ? { expiresAt: value.expiresAt } : {}),
               }
             : { ...value, requestId: value.id }
+        mcp.registerTool('check_module_health',mcpToolDefinitions.check_module_health,input=>invoke(()=>this.knowledge.health(profileId,input)))
+        mcp.registerTool('get_maintenance_state',mcpToolDefinitions.get_maintenance_state,input=>invoke(()=>this.knowledge.maintenanceState(profileId,input)))
+        mcp.registerTool('analyze_knowledge_changes',mcpToolDefinitions.analyze_knowledge_changes,input=>invoke(()=>this.knowledge.analyze(profileId,input)))
+        mcp.registerTool('record_knowledge_review',mcpToolDefinitions.record_knowledge_review,input=>invoke(()=>writeResult(this.knowledge.submit(profileId,'review',input))))
         mcp.registerTool('create_module', mcpToolDefinitions.create_module, (input) =>
           invoke(() => writeResult(this.knowledge.createModule(profileId, input))),
         )

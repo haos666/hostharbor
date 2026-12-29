@@ -124,12 +124,12 @@ export class IndexCoordinator {
     this.latest = status
     try {
       check()
-      const input = lane.cache.get(task.scope)?.key === task.key ? task : { ...task, ...await job.load() }
+      const input = !task.health && lane.cache.get(task.scope)?.key === task.key ? task : { ...task, ...await job.load() }
       check()
       const value = await this.invoke(lane, input, n => { status.vectors = n })
       check()
       for (const scope of lane.cache.keys()) if (!value.retained.includes(scope)) lane.cache.delete(scope)
-      lane.cache.set(task.scope, { key: task.key, moduleId: task.input.moduleId })
+      if(!task.health)lane.cache.set(task.scope, { key: task.key, moduleId: task.input.moduleId })
       const { chunks, vectors, fingerprint, result, cacheHit } = value
       Object.assign(status, {
         state: result?.indexState ?? 'ready', chunks, vectors, fingerprint, cacheHit,
