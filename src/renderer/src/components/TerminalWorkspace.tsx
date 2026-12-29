@@ -1,6 +1,6 @@
 import { Fragment, lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels'
-import { Columns2, Maximize2, Minimize2, Plus, Rows2, ShieldCheck, X } from 'lucide-react'
+import { Columns2, Maximize2, Minimize2, Plus, Rows2, ShieldCheck, SquareTerminal, Server, X } from 'lucide-react'
 import type { ServerRecord } from '../../../shared/contracts'
 import type { TerminalFrame } from '../../../shared/terminal'
 import { msg } from '../../../shared/i18n'
@@ -10,7 +10,7 @@ import './terminal.css'
 
 const TerminalPane = lazy(async () => ({ default: (await import('./TerminalPane')).TerminalPane }))
 
-type Pane = { id: string; server: ServerRecord; number: number }
+type Pane = { id: string; server: ServerRecord | null }
 type Direction = 'horizontal' | 'vertical'
 type Tab = { id: string; panes: Pane[]; focus: string; direction: Direction }
 
@@ -28,10 +28,9 @@ export function TerminalWorkspace({ visible, servers, launch, consumed, manage }
   const full = panes.length >= 12
   const connected = panes.filter(p => states[p.id] === 'connected').length
   function update(tab: Tab) { setTabs(old => old.map(t => t.id === tab.id ? tab : t)) }
-  function open(server: ServerRecord, direction: typeof picker = 'new') {
+  function open(server: ServerRecord | null, direction: typeof picker = 'new') {
     if (full) return
-    const number = 1 + Math.max(0, ...panes.map(p => p.number))
-    const pane = { id: crypto.randomUUID(), server, number }
+    const pane = { id: crypto.randomUUID(), server }
     if (direction && direction !== 'new' && current && current.panes.length === 1) {
       update({ ...current, direction, panes: [...current.panes, pane], focus: pane.id })
     } else {
@@ -42,7 +41,8 @@ export function TerminalWorkspace({ visible, servers, launch, consumed, manage }
   }
   useEffect(() => {
     if (launch) { open(launch); consumed() }
-  }, [launch])
+    else if (visible && !tabs.length) open(null)
+  }, [launch, visible])
   useEffect(() => {
     if (visible) rail.current?.querySelector('.chosen')?.scrollIntoView({ inline: 'nearest', block: 'nearest' })
     else { pick(null); expand(false) }
@@ -56,7 +56,7 @@ export function TerminalWorkspace({ visible, servers, launch, consumed, manage }
       const remaining = tabs.filter(t => t.id !== tab.id)
       setTabs(remaining)
       if (tab.id === selected) select((remaining[index] ?? remaining[index - 1])?.id ?? '')
-      if (!remaining.length) expand(false)
+      if (!remaining.length) { expand(false); manage() }
     }
     pick(null)
   }
@@ -66,7 +66,7 @@ export function TerminalWorkspace({ visible, servers, launch, consumed, manage }
       if (!current || e.isComposing || !e.metaKey || !['t','d','D','w','1','2','3','4','5','6','7','8','9'].includes(e.key)) return
       e.preventDefault()
       if (e.repeat) return
-      if (e.key === 't' && !full) pick('new')
+      if (e.key === 't' && !full) open(null)
       else if (e.key === 'w') close(current, current.focus)
       else if (e.key.toLowerCase() === 'd' && current.panes.length === 1) open(current.panes[0].server, e.shiftKey ? 'vertical' : 'horizontal')
       else if (tabs[Number(e.key)-1]) select(tabs[Number(e.key)-1].id)
@@ -74,31 +74,31 @@ export function TerminalWorkspace({ visible, servers, launch, consumed, manage }
     document.addEventListener('keydown', key)
     return () => document.removeEventListener('keydown', key)
   })
-  if (!current) return visible ? <div className="pty-work pty-home">
-    <TerminalPicker servers={servers} title={msg('terminal.new')} open={open} manage={manage}/>
-  </div> : null
+  if (!current) return null
   return <div className={'pty-work' + (wide ? ' pty-wide' : '')} hidden={!visible}>
     <div className="pty-toolbar">
       <div className="pty-tabs" ref={rail} onWheel={e => { if (!e.deltaX) e.currentTarget.scrollLeft += e.deltaY }}>
         {tabs.map(tab => {
           const pane = tab.panes.find(p => p.id === tab.focus)!
           const split = tab.panes.length > 1
-          const label = pane.server.name
+          const label = pane.server?.name ?? msg('terminal.local')
           return <div key={tab.id} className={selected === tab.id ? 'chosen' : ''}>
             <button aria-pressed={selected === tab.id} onMouseDown={e => e.preventDefault()} onClick={() => select(tab.id)}
-              title={tab.panes.map(p => p.number + ' · ' + p.server.name + ' · ' + endpoint(p.server)).join('\n')}>
-              <i className={'pty-dot ' + (states[pane.id] ?? 'connecting')}/><span>{label}</span><b className="pty-number">{pane.number}</b>
+              title={tab.panes.map(p => p.server ? endpoint(p.server) : msg('terminal.local')).join('\n')}>
+              {pane.server ? <i className={'pty-dot ' + (states[pane.id] ?? 'connecting')}/> : <SquareTerminal size={15}/>}
+              <span>{label}</span>
               {split && (tab.direction === 'horizontal' ? <Columns2 size={14}/> : <Rows2 size={14}/>)}
             </button>
             {!split && <button onClick={() => close(tab, pane.id)} aria-label={msg('terminal.close') + ' ' + label} title={msg('terminal.close')}><X size={13}/></button>}
           </div>
         })}
       </div>
-      <button disabled={full} onClick={() => pick('new')} title={msg('terminal.new')}><Plus size={17}/></button>
+      <button disabled={full} onClick={() => open(null)} title={msg('terminal.newLocal')}><Plus size={17}/></button>
+      <button className="pty-ssh" disabled={full} onClick={() => pick('new')} title={msg('terminal.new')}><Server size={14}/>SSH</button>
       <div className="pty-actions">
         {current.panes.length === 1 && <>
-          <button disabled={full} onClick={() => pick('horizontal')} title={msg('terminal.horizontal')}><Columns2 size={16}/></button>
-          <button disabled={full} onClick={() => pick('vertical')} title={msg('terminal.vertical')}><Rows2 size={16}/></button>
+          <button disabled={full} onClick={() => current.panes[0].server ? pick('horizontal') : open(null, 'horizontal')} title={msg('terminal.horizontal')}><Columns2 size={16}/></button>
+          <button disabled={full} onClick={() => current.panes[0].server ? pick('vertical') : open(null, 'vertical')} title={msg('terminal.vertical')}><Rows2 size={16}/></button>
         </>}
         <button title={msg(wide ? 'terminal.restore' : 'terminal.expand')} aria-pressed={wide} onClick={() => expand(!wide)}>
           {wide ? <Minimize2 size={16}/> : <Maximize2 size={16}/>}
@@ -111,7 +111,7 @@ export function TerminalWorkspace({ visible, servers, launch, consumed, manage }
           {i > 0 && <PanelResizeHandle className="pty-divider"/>}
           <Panel id={pane.id} order={i} minSize={28}>
             <Suspense fallback={<small>{msg('terminal.connecting')}</small>}>
-              <TerminalPane manage={manage} server={pane.server} number={pane.number} wide={wide} focused={visible && !picker && selected === tab.id && pane.id === tab.focus}
+              <TerminalPane manage={manage} server={pane.server} split={tab.panes.length > 1} wide={wide} focused={visible && !picker && selected === tab.id && pane.id === tab.focus}
                 report={state => report(old => old[pane.id] === state ? old : { ...old, [pane.id]: state })}
                 activate={() => { if (pane.id !== tab.focus) update({ ...tab, focus: pane.id }) }}
                 close={() => close(tab, pane.id)}/>
@@ -125,7 +125,7 @@ export function TerminalWorkspace({ visible, servers, launch, consumed, manage }
         open={s => open(s, picker)} dismiss={() => pick(null)} manage={manage}/>
     </Dialog>}
     <div className="pty-footer">
-      <span>SSH <b>{connected}</b> {msg('terminal.connected')}</span>
+      <span><b>{connected}</b> {msg('terminal.connected')}</span>
       {full ? msg('terminal.limit') : <span><ShieldCheck size={13}/>{msg('terminal.privacy')}</span>}
     </div>
   </div>

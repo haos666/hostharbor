@@ -5,6 +5,9 @@ const { app, BrowserWindow, utilityProcess, Tray, dialog, ipcMain, shell } = req
 
 const directory = process.argv[2], phase = process.argv[3], root = resolve(__dirname, '..')
 if (!directory || !isAbsolute(directory) || basename(directory) !== 'data' || !basename(dirname(directory)).startsWith('hostharbor-i18n-native-') || !['initial', 'restart', 'system-restart'].includes(phase)) throw new Error('Requires the isolated temporary directory and phase from i18n-native-smoke.cjs')
+if (process.env.HOSTHARBOR_TERMINAL_ONLY === '1') {
+  writeFileSync(join(directory, '.zshrc'), "PROMPT='~ % ' \n")
+}
 let systemLanguages = ['zh-CN']
 const preferredSystemLanguages = app.getPreferredSystemLanguages.bind(app)
 app.getPreferredSystemLanguages = () => systemLanguages
@@ -13,7 +16,11 @@ app.setPath('userData', directory)
 app.setPath('sessionData', join(directory, 'session'))
 app.setAppPath(root)
 const originalFork = utilityProcess.fork.bind(utilityProcess)
-utilityProcess.fork = (entry, args, options) => originalFork(entry, options?.serviceName === 'HostHarbor Core' ? [args[0], '0'] : args, options)
+utilityProcess.fork = (entry, args, options) => {
+  if (options?.serviceName !== 'HostHarbor Core') return originalFork(entry, args, options)
+  if (process.env.HOSTHARBOR_TERMINAL_ONLY === '1') options = { ...options, env: { ...process.env, HOME: directory } }
+  return originalFork(entry, [args[0], '0'], options)
+}
 let tagReads=0, serverReads=0
 let fileSettingsFixture=false
 let feedbackFailure=false

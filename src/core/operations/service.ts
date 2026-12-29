@@ -330,26 +330,32 @@ export class OperationService {
     this.servers.assertUnlocked()
     const request = parse(terminalRequest, raw)
     const existing = this.sessions.get(request.id)
-    if (request.action !== 'open') {
+    if (request.action !== 'open' && request.action !== 'local') {
       if (!existing) return { state: 'closed' }
       return existing.handle(request)
     }
     if (existing || this.sessions.size >= 12 || this.halted ||
         Number(this.db.prepare('SELECT COUNT(*) AS count FROM operations').get()!.count) >= 10000) throw new AppError('OPERATION_LIMIT')
-    const { serverId } = request
-    const snapshot = this.snapshot(serverId)
-    if (snapshot.target.revision !== request.revision) throw new AppError('CONFIG_CHANGED')
+    const local = request.action === 'local'
+    // Reserved audit identity only. No server or access profile is registered.
+    const serverId = local ? '00000000-0000-4000-8000-000000000000' : request.serverId
+    const snapshot = local ? {
+      snapshot: 'desktop-local', dependencies: [], routeServers: [],
+      target: { id: serverId, name: 'Local', host: '', port: 0, username: '', credentialId: null,
+        route: { type: 'direct' as const }, revision: 1, createdAt: Date.now() },
+    } : this.snapshot(serverId)
+    if (!local && snapshot.target.revision !== request.revision) throw new AppError('CONFIG_CHANGED')
     const authorize = () => {
       desktopGuard()
       const policy = this.policy.get()
       if (policy.denyExecution || policy.mode === 'paused' || policy.forceApproval) throw new AppError('ACCESS_DENIED')
-      if (this.snapshot(serverId).snapshot !== snapshot.snapshot) throw new AppError('CONFIG_CHANGED')
+      if (!local && this.snapshot(serverId).snapshot !== snapshot.snapshot) throw new AppError('CONFIG_CHANGED')
     }
     authorize()
     const id = randomUUID(), now = Date.now()
     const detail: Detail = {
-      ...snapshot, desktopTerminal: true, profileName: 'Desktop SSH', serverName: snapshot.target.name,
-      input: { serverId, requestKey: id, command: 'SSH · PTY', cwd: '', timeoutMs: 0, connectTimeoutMs: 15000 },
+      ...snapshot, desktopTerminal: true, profileName: local ? 'Desktop Shell' : 'Desktop SSH', serverName: snapshot.target.name,
+      input: { serverId, requestKey: id, command: local ? 'Local · PTY' : 'SSH · PTY', cwd: '', timeoutMs: 0, connectTimeoutMs: 15000 },
     }
     const group = '66cf54b5-025c-4f7f-96e6-95393b80b433'
     this.db.prepare("INSERT INTO operations(id,profileId,requestKey,state,detail,createdAt,updatedAt) VALUES(?,?,?,'connecting',?,?,?)")

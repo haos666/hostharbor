@@ -9,6 +9,7 @@
     "node": "^24.15.0 || >=26.0.0"
   },
   "scripts": {
+    "postinstall": "node scripts/prepare-pty.cjs",
     "knowledge:build": "node scripts/build-knowledge.mjs",
     "dev": "npm run knowledge:build && electron-vite dev",
     "start": "electron-vite preview",
@@ -44,6 +45,7 @@
       "THIRD_PARTY_NOTICES.md"
     ],
     "asar": true,
+    "asarUnpack": ["node_modules/node-pty/{build/Release,prebuilds/darwin-*}/{spawn-helper,pty.node}"],
     "mac": {
       "identity": "-",
       "hardenedRuntime": false,
@@ -86,6 +88,7 @@
     "@xterm/addon-search": "^0.16.0",
     "@xterm/xterm": "^6.0.0",
     "lucide-react": "^1.59.0",
+    "node-pty": "^1.1.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-resizable-panels": "^3.0.6",

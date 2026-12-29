@@ -96,6 +96,11 @@ it('blocks global pause and rejects arbitrary connection details', async () => {
   await f.trust()
   f.ops.policy.save({ ...f.ops.policy.get(), denyExecution: true })
   await expect(f.open()).rejects.toMatchObject({ code: 'ACCESS_DENIED' })
+  const local = { action: 'local', cols: 80, rows: 24 }
+  await expect(f.call(local)).rejects.toMatchObject({ code: 'ACCESS_DENIED' })
+  for (const extra of [{ shell: '/bin/sh' }, { cwd: '/' }, { env: {} }, { serverId: f.server.id }]) {
+    await expect(f.call({ ...local, ...extra })).rejects.toMatchObject({ code: 'INVALID_INPUT' })
+  }
   await expect(f.call({ action: 'read', host: 'invalid' })).rejects.toMatchObject({ code: 'INVALID_INPUT' })
   expect(f.ssh.sessions).toBe(0)
 })

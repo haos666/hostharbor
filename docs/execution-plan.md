@@ -537,3 +537,10 @@ Start new feature and internationalization branches from current `origin/main`. 
 - [x] 服务状态与地址放左侧，局域网复选框、选项文字和开关按钮在右侧居中对齐。保留默认仅本机、局域网风险提示和逐接入授权。
 - [x] npm run check 通过 1,124 项，2 项跳过。隔离 macOS arm64 原生测试检查中文 1240 和 960、英文 960 宽度下控件位置、点击文字勾选、默认仅本机启动、关闭与局域网接入授权和来源展示。修复包已验签并校验 ZIP。
 - [x] 665059a 已合入知识库分支并在本机原位重启。旧包、修复包和数据库归档至 work/app-archives.noindex/mcp-ui-20261229-1630/。安装 ASAR 与修复包一致，签名和 schema21 完整性通过，重启后 MCP 未监听。
+
+### 2026-12-29 · 默认本机 Shell
+
+- [x] 复用 xterm.js 与现有桌面会话管道，加入 node-pty，处理 macOS helper 权限及打包解压。移除全页 SSH 选择入口和双层标签高亮。
+- [x] npm run check 通过 1124 项，跳过 2 项。隔离 Electron 窗口加载 arm64 包内 app.asar，验证本机 TTY 输入、退出码和审计、切页保留、标签样式、合成 SSH 分屏、Vim 和桌面锁定。测试 Core 使用临时 HOME。
+- [ ] 下一批发布时同步 GitHub Issue 及 PR，验收包括本机启动、SSH 直达和桌面锁定断开。Intel 原生回归待执行。
+- [x] 本机无活动操作或已连接客户端时原位替换并重启。签名、包内容、Core 子进程和 schema 21 快检通过。新旧 ZIP 及截图位于 work/app-archives.noindex/local-shell-20261229-1642/，已注销并清理展开的旧副本。

@@ -7,11 +7,11 @@ export function TerminalRecord({ operation }: { operation: Operation }) {
     <dl className="operation-details">
       <dt>{msg('historyPage.serverAccess')}</dt><dd>{operation.serverName} / {operation.profileName}</dd>
       <dt>{msg('historyPage.targetSnapshot')}</dt>
-      <dd>{operation.routeServers.map(s => s.username + '@' + s.host + ':' + s.port).join(' ← ')}</dd>
+      <dd>{operation.snapshot === 'desktop-local' ? msg('terminal.local') : operation.routeServers.map(s => s.username + '@' + s.host + ':' + s.port).join(' ← ')}</dd>
       <dt>{msg('historyPage.submitted')}</dt><dd>{time(operation.createdAt)}</dd>
       <dt>{msg('historyPage.dispatchedLastUpdated')}</dt>
       <dd>{operation.intentAt ? time(operation.intentAt) : '—'} / {time(operation.updatedAt)}</dd>
     </dl>
-    <p className="agent-hint">{msg('terminal.audit')}</p>
+    <p className="agent-hint">{msg(operation.snapshot === 'desktop-local' ? 'terminal.localAudit' : 'terminal.audit')}</p>
   </>
 }

@@ -9,10 +9,10 @@ import type { ServerRecord } from '../../../shared/contracts'
 import { endpoint } from './TerminalPicker'
 import '@xterm/xterm/css/xterm.css'
 
-export function TerminalPane({ server, focused, activate, close, report, wide, number, manage }: {
-  wide: boolean; number: number; manage: () => void
+export function TerminalPane({ server, focused, activate, close, report, wide, split, manage }: {
+  wide: boolean; split: boolean; manage: () => void
   report: (state: TerminalFrame['state']) => void
-  server: ServerRecord; focused: boolean; activate: () => void; close: () => void
+  server: ServerRecord | null; focused: boolean; activate: () => void; close: () => void
 }) {
   const host = useRef<HTMLDivElement>(null)
   const terminal = useRef<Terminal | null>(null)
@@ -24,7 +24,8 @@ export function TerminalPane({ server, focused, activate, close, report, wide, n
   const [attempt, setAttempt] = useState(0)
   const [status, setStatus] = useState<TerminalFrame>({ state: 'connecting' })
   const [font, setFont] = useState(14)
-  const { id: serverId, revision, name } = server
+  const serverId = server?.id, revision = server?.revision
+  const name = server?.name ?? msg('terminal.local')
   const field = useRef<HTMLInputElement>(null)
   const [miss, setMiss] = useState(false)
   const notify = useRef(report)
@@ -92,7 +93,8 @@ export function TerminalPane({ server, focused, activate, close, report, wide, n
       if (stopped) return
       started = true
       setStatus({ state: 'connecting' })
-      await send({ action: 'open', id, serverId, revision, cols: term.cols, rows: term.rows })
+      const size = { id, cols: term.cols, rows: term.rows }
+      await send(server !== null ? { action: 'open', serverId: server.id, revision: server.revision, ...size } : { action: 'local', ...size })
       while (!stopped) {
         const frame = await send({ action: 'read', id })
         if (stopped) break
@@ -158,13 +160,12 @@ export function TerminalPane({ server, focused, activate, close, report, wide, n
   function dismissPaste() { paste.current = ''; setConfirm(false) }
   return <div className={'pty-pane' + (focused ? ' focused' : '')} onPointerDown={activate}
     onFocus={event => { if (!(event.target instanceof HTMLTextAreaElement)) activate() }}>
-    <div className="pty-bar" onClick={e => { if (!(e.target as HTMLElement).closest('button')) terminal.current?.focus() }}>
-      <b className="pty-number" title={name}>{number}</b>
-      <span className="pty-address" title={name + ' · ' + endpoint(server)}>{endpoint(server)}</span>
+    {(server || split) && <div className="pty-bar" onClick={e => { if (!(e.target as HTMLElement).closest('button')) terminal.current?.focus() }}>
+      <span className="pty-address" title={name}>{server ? endpoint(server) : name}</span>
       <small className="pty-state" title={msg(`terminal.${status.state}`)}><i className={'pty-dot ' + status.state}/>{msg(`terminal.${status.state}`)}</small>
       <button title={msg('terminal.find')} onClick={() => { setFinding(!finding); setMiss(false) }}><Search size={14}/></button>
-      <button title={msg('terminal.close')} onClick={close}><X size={15}/></button>
-    </div>
+      {split && <button title={msg('terminal.close')} onClick={close}><X size={15}/></button>}
+    </div>}
     <div className="pty-host" ref={host}/>
     {finding && <div className="pty-find">
       <input ref={field} autoFocus aria-label={msg('terminal.find')} placeholder={msg('terminal.find')} onChange={() => find(false, true)}
@@ -185,7 +186,7 @@ export function TerminalPane({ server, focused, activate, close, report, wide, n
     {status.state === 'closed' && <div className={'pty-notice' + (clean ? ' clean' : '')} role="status">
       {clean ? <CircleCheck size={17}/> : <CircleAlert size={17}/>}
       <span><strong>{!status.error && status.exitCode !== undefined ? msg('terminal.exit', { code: status.exitCode }) : msg(needsSetup ? 'terminal.check' : 'terminal.disconnected')}</strong>
-        {status.error ? errorText({ code: status.error }) : msg(status.exitCode !== undefined ? 'terminal.exitHint' : 'terminal.unknown')}</span>
+        {status.error ? errorText({ code: status.error }) : msg(!server || status.exitCode !== undefined ? 'terminal.exitHint' : 'terminal.unknown')}</span>
       {needsSetup ? <button onClick={manage}>{msg('terminal.manage')}</button>
         : <button onClick={() => { setFinding(false); setMiss(false); setAttempt(n => n + 1) }}><RotateCw size={14}/>{msg('terminal.retry')}</button>}
     </div>}
