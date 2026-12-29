@@ -490,3 +490,9 @@ Start new feature and internationalization branches from current `origin/main`. 
 - [x] HOSTHARBOR_TERMINAL_ONLY=1 node scripts/i18n-native-smoke.cjs 通过。隔离测试使用系统 Python PTY 和受限 Vim，无用户配置及文件。覆盖编辑、退出码 0、无终端输出记录、Ctrl+C、搜索、两种分屏、关闭窗格、断线和手动重连。
 - [x] HOSTHARBOR_SERVER_LAYOUT_ONLY=1 node scripts/i18n-native-smoke.cjs 通过，两种语言和窗口尺寸下复验服务器列表。
 - [ ] 知识库分支仍有未提交改动，继续独立保留终端分支。合并后重跑综合验收，实机外部网络与打包验证待后续安排。
+
+### 2026-12-29 · 终端工作台界面回归
+
+- [x] 统一首页和弹窗的服务器选择、标签查询及键盘操作。优化标签栏、分屏输入焦点、专注模式、查找和断线提示。未核验指纹时引导至现有服务器管理。
+- [x] npm run check 通过 1,102 项，跳过 2 项。隔离 Electron 原生测试覆盖 960×650 和 1240×840 窗口、六台合成服务器、空列表、标签检索、键盘选择、输入只到新窗格、隐藏和恢复侧栏、状态计数、Vim、重连与锁定。未连接业务服务器。
+- [ ] 待其他分支完成后合并并复验，未发布或替换安装包。
