@@ -476,3 +476,10 @@ Start new feature and internationalization branches from current `origin/main`. 
 - [x] 独立项目题的自动和深度检索均为首位 35/36、前五 36/36，留出题首位 24/24，两组共 25 道负例均未误命中。确认知识模块的「搜索正文」和 MCP recall_memory 默认使用自动策略，词向量开关独立。
 - [x] macOS arm64 隔离原生回归覆盖双语界面、服务器分页、资产和知识写入审批、权限隔离、合成 SSH 和文件传输、加密备份。用旧版和当前打包的 Core 验证 schema19 升级、旧版拒绝 schema20、恢复原快照后标识、授权和历史一致。
 - [ ] 开发环境通知投递返回 failed，未验证签名应用的系统通知展示。Intel 实机和发布验收留待后续批次。本轮仅本地提交，保留 0.3.0 和根目录中英文 README 的原提交内容。
+
+### 2026-12-29 · 桌面交互终端
+
+- [x] 独立分支 haos-codex/desktop-terminal。复用服务器、凭证、路由、主机指纹、桌面锁和操作日志。使用 xterm.js、Fit、Search 和 react-resizable-panels，补齐依赖许可。
+- [x] npm run check 通过，1,099 项通过、2 项跳过。合成 SSH 覆盖 PTY、大小调整、UTF-8、突发输出、过期目标、审计、全局限制和锁定。npm run licenses:build 通过。
+- [x] HOSTHARBOR_TERMINAL_ONLY=1 node scripts/i18n-native-smoke.cjs 在隔离数据目录通过。覆盖最小窗口下服务器入口、空格对齐、中文输入、多行粘贴取消、切页、分屏、多标签、关闭窗格和锁定释放。
+- [ ] 待知识库分支独立提交后合并并复跑验收。下次发布批次统一补 GitHub Issue 和 PR，验收范围包括人工会话与 MCP 隔离、非正常退出标记、交互程序及双架构打包。

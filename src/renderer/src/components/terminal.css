@@ -1,0 +1,40 @@
+.app-shell > main.terminal-main:not(.locked-main) { padding: 0; overflow: hidden; }
+.servers-main .servers-page .server-table-head, .servers-main .servers-page .server-row { grid-template-columns: minmax(120px,1.2fr) minmax(95px,.8fr) minmax(95px,1fr) 242px; }
+.pty-work:not([hidden]) { display: flex; flex-direction: column; height: 100%; position: relative; background: #0d1519; font-size: 13px; }
+.pty-work button { background: transparent; border: none; border-radius: 5px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 7px; color: #adc1be; cursor: pointer; flex-shrink: 0; }
+.pty-work button:disabled { opacity: .45; cursor: default; }
+.pty-work button:hover:not(:disabled) { background: #283b3b; color: #bcf9e3; }
+.pty-bar span, .pty-tabs span, .pty-servers span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-width: 0; }
+.pty-toolbar, .pty-bar, .pty-tabs, .pty-tabs > div, .pty-footer, .pty-find, .pty-picker > div:first-child, .pty-notice { display: flex; align-items: center; gap: 6px; }
+.pty-toolbar { padding: 6px 12px 0; background: #172327; border-bottom: 1px solid #293939; }
+.pty-tabs { overflow-x: auto; scrollbar-width: thin; }
+.pty-tabs > div { padding: 4px; border-radius: 7px 7px 0 0; }
+.pty-tabs .chosen { background: #0d1519; box-shadow: inset 0 2px #81d7bb; }
+.pty-tabs .chosen button { color: #a3e8d1; }
+.pty-tabs span { max-width: 160px; }
+.pty-body { flex: 1; min-height: 0; }
+.pty-pane { display: flex; flex-direction: column; height: 100%; position: relative; border: 1px solid transparent; }
+.pty-pane.focused { border-color: #37584f; }
+.pty-bar { padding: 4px 9px; font-size: 12px; color: #9eb3ae; }
+.pty-bar span, .pty-picker strong { flex: 1; }
+.pty-bar i { width: 7px; height: 7px; border-radius: 100%; background: #ffba72; }
+.pty-bar .connected { background: #73deb4; }
+.pty-bar .closed { background: #d98080; }
+.pty-host { margin: 3px 4px 6px 12px; flex: 1; min-height: 0; overflow: hidden; }
+.pty-host .xterm { height: 100%; }
+.pty-host .xterm textarea { min-height: 0; padding: 0; border: none; }
+.pty-divider { flex: 0 0 5px; background: #243332; }
+.pty-divider:hover, .pty-divider[data-resize-handle-active] { background: #68ad99; }
+.pty-overlay { position: absolute; inset: 0; z-index: 6; background: #081013a8; display: grid; place-items: center; }
+.pty-picker, .pty-find, .pty-notice { border: 1px solid #344845; border-radius: 10px; background: #18262b; padding: 16px; box-shadow: 0 18px 50px #0004; }
+.pty-picker { display: grid; gap: 14px; width: min(460px,90%); }
+.pty-picker > div:first-child { color: #a3e8d1; font-size: 15px; }
+.pty-picker input, .pty-find input { color: #e0efeb; background: #0d191b; padding: 9px 12px; border: 1px solid #3a514b; border-radius: 6px; width: 100%; min-width: 0; }
+.pty-servers { overflow: auto; max-height: 46vh; }
+.pty-servers button { width: 100%; justify-content: space-between; padding: 12px 7px; }
+.pty-servers small { max-width: 55%; overflow: hidden; text-overflow: ellipsis; }
+.pty-find { position: absolute; top: 36px; right: 8px; max-width: 95%; z-index: 5; padding: 5px; }
+.pty-notice { z-index: 5; margin: 6px; padding: 8px; flex-wrap: wrap; }
+.pty-notice span { white-space: normal; flex: 1 1 160px; }
+.pty-notice button { color: var(--accent); background: #233c36; }
+.pty-footer { justify-content: space-between; color: #91a99e; font-size: 11px; padding: 6px 14px; background: #162024; }

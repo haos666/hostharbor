@@ -1,3 +1,5 @@
+import { TerminalSession } from './terminal'
+import { terminalRequest, type TerminalFrame } from '../../shared/terminal'
 import { ServerTagsService } from '../servers/tags'
 import { TransferDeadline } from '../files/deadlines'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
@@ -28,7 +30,7 @@ export { commandSchema } from '../../shared/mcp-tools'
 const profileSchema = z.object({ moduleIds:z.array(idSchema).max(100).default([]),moduleWriteIds:z.array(idSchema).max(100).default([]),moduleCanCreate:z.boolean().default(false),knowledgeWriteRequiresApproval:z.boolean().default(true), name: z.string().trim().min(1).max(100), serverIds: z.array(idSchema).max(100),assetIds:z.array(idSchema).max(1000).default([]),assetWriteIds:z.array(idSchema).max(1000).default([]),assetCanCreate:z.boolean().default(false),assetWriteRequiresApproval:z.boolean().default(true), mode: z.enum(['policy', 'confirm-each', 'time-limited']), expiresAt: z.number().int().safe().nullable() }).strict().refine(p => (p.serverIds.length>0||p.assetIds.length>0||p.assetCanCreate||p.moduleCanCreate||p.moduleIds.length>0)&&p.moduleWriteIds.every(id=>p.moduleIds.includes(id))&&p.assetWriteIds.every(id=>p.assetIds.includes(id))&&(p.expiresAt !== null || p.mode !== 'time-limited'))
 const terminal = new Set<OperationState>(terminalOperationStates)
 type Row = { id: string; profileId: string; requestKey: string; state: OperationState; detail: Uint8Array; result: Uint8Array | null; createdAt: number; updatedAt: number; intentAt: number | null; errorCode: ErrorCode | null; outputBytes: number; replayClearedAt: number | null; replayClearReason: string | null; decidedAt: number | null; humanDecision: string | null }
-type Detail = Pick<Operation, 'input' | 'snapshot' | 'profileName' | 'serverName' | 'target' | 'dependencies' | 'routeServers' | 'decision'> & Pick<Operation, 'context' | 'profileRevision' | 'transfer'>
+type Detail = Pick<Operation, 'desktopTerminal' | 'input' | 'snapshot' | 'profileName' | 'serverName' | 'target' | 'dependencies' | 'routeServers' | 'decision'> & Pick<Operation, 'context' | 'profileRevision' | 'transfer'>
 const quote = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`
 // Both arguments are quoted independently. This requires a POSIX sh on the remote host.
 export function remoteCommand(input: CommandInput, marker: string): string {
@@ -71,6 +73,7 @@ export class OperationService {
   readonly recordings: RecordingStore
   readonly policy: PolicyService
   private readonly policyChanged = (change:PolicyChange) => {
+    if (change.globalPauseChanged) this.closeTerminals('POLICY_CHANGED')
     const affected=(profileId:string)=>change.profileId?profileId===change.profileId:!!change.globalPauseChanged||!this.policy.hasOverride(profileId)
     try {
       for(const [id,controller] of this.reviews)if(affected(this.row(id).profileId)){controller.abort();this.reviews.delete(id)}
@@ -81,6 +84,7 @@ export class OperationService {
   }
   private halted = false
   private readonly invalidate = (code: ErrorCode) => {
+    this.closeTerminals(code)
     this.abortReviews()
     try { this.db.prepare("UPDATE operations SET state='interrupted', errorCode=?, updatedAt=? WHERE state IN ('awaiting_approval','queued')").run(code, Date.now()) }
     catch { this.halted = true }
@@ -313,6 +317,62 @@ export class OperationService {
     const hosts = list.map((s) => { const host = this.servers.store.getHost(s.host, s.port); if (!host) throw new AppError('HOST_KEY_REQUIRED'); return { host: s.host, port: s.port, key: Buffer.from(host.key).toString('base64') } })
     return { snapshot: createHash('sha256').update(JSON.stringify({ list, dependencies, hosts })).digest('hex'), routeServers: list, target: server, dependencies }
   }
+  private sessions = new Map<string, TerminalSession>()
+  private terminalOperations = new Map<string, TerminalSession>()
+  closeTerminals(code: ErrorCode = 'VAULT_LOCKED') {
+    for (const session of this.sessions.values()) session.close(code)
+  }
+  // Only the authenticated desktop RPC supplies the revision guard. The audit
+  // group is not a profiles row and can never be used to authenticate over MCP.
+  async terminal(raw: unknown, desktopGuard: () => void): Promise<TerminalFrame> {
+    desktopGuard()
+    this.servers.assertUnlocked()
+    const request = parse(terminalRequest, raw)
+    const existing = this.sessions.get(request.id)
+    if (request.action !== 'open') {
+      if (!existing) return { state: 'closed' }
+      return existing.handle(request)
+    }
+    if (existing || this.sessions.size >= 12 || this.halted ||
+        Number(this.db.prepare('SELECT COUNT(*) AS count FROM operations').get()!.count) >= 10000) throw new AppError('OPERATION_LIMIT')
+    const { serverId } = request
+    const snapshot = this.snapshot(serverId)
+    if (snapshot.target.revision !== request.revision) throw new AppError('CONFIG_CHANGED')
+    const authorize = () => {
+      desktopGuard()
+      const policy = this.policy.get()
+      if (policy.denyExecution || policy.mode === 'paused' || policy.forceApproval) throw new AppError('ACCESS_DENIED')
+      if (this.snapshot(serverId).snapshot !== snapshot.snapshot) throw new AppError('CONFIG_CHANGED')
+    }
+    authorize()
+    const id = randomUUID(), now = Date.now()
+    const detail: Detail = {
+      ...snapshot, desktopTerminal: true, profileName: 'Desktop SSH', serverName: snapshot.target.name,
+      input: { serverId, requestKey: id, command: 'SSH · PTY', cwd: '', timeoutMs: 0, connectTimeoutMs: 15000 },
+    }
+    const group = '66cf54b5-025c-4f7f-96e6-95393b80b433'
+    this.db.prepare("INSERT INTO operations(id,profileId,requestKey,state,detail,createdAt,updatedAt) VALUES(?,?,?,'connecting',?,?,?)")
+      .run(id, group, id, this.protect(id + ':detail', detail), now, now)
+    const session = new TerminalSession(request, desktopGuard, () => this.sessions.delete(request.id))
+    this.sessions.set(request.id, session)
+    this.terminalOperations.set(id, session)
+    let sent = false
+    void session.run(this.servers, () => {
+      authorize()
+      const changed = this.db.prepare("UPDATE operations SET state='dispatching',intentAt=?,updatedAt=? WHERE id=? AND state='connecting'").run(Date.now(), Date.now(), id)
+      if (changed.changes !== 1) throw new AppError('STORAGE_FAILED')
+      sent = true
+    }, () => this.state(id, 'running'), (code, exit) => {
+      this.terminalOperations.delete(id)
+      try {
+        if (exit !== undefined) this.db.prepare('UPDATE operations SET result=? WHERE id=?').run(this.protect(id + ':result', { exitCode: exit }), id)
+        this.state(id, code || exit === undefined ? (sent ? 'unknown' : 'failed') : exit === 0 ? 'succeeded' : 'failed', code)
+      }
+      catch { this.halted = true }
+    })
+    return { state: 'connecting' }
+  }
+
   async browseFiles(profileId: string, input: FileBrowseInput): Promise<FileBrowseResult> {
     const profile = this.profile(profileId, input.serverId), snapshot = this.snapshot(input.serverId).snapshot, policyRevision = JSON.stringify(this.policy.effective(profileId))
     if (this.policy.effective(profileId).mode === 'paused') throw new AppError('FILE_BROWSE_PAUSED')
@@ -604,7 +664,9 @@ export class OperationService {
     const operation = this.get(id, owner)
     if (terminal.has(operation.state)) return operation
     this.reviews.get(id)?.abort()
-    if (this.active.has(id)) this.active.get(id)!.cancel('CANCEL_REQUESTED')
+    const session = this.terminalOperations.get(id)
+    if (session) session.close()
+    else if (this.active.has(id)) this.active.get(id)!.cancel('CANCEL_REQUESTED')
     else this.state(id, 'denied', 'CANCEL_REQUESTED')
     return this.get(id, owner)
   }

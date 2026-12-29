@@ -102,6 +102,11 @@ async function dispatch(method: string, payload: unknown): Promise<unknown> {
     case 'previewBackup': { const i = parse(z.object({ path: z.string().max(4096), password: z.string().max(1048576) }).strict(), payload), revision = desktop.revision; return backup.preview(i.path, i.password, () => desktop.assertRevision(revision)) }
     case 'commitBackup': { const revision = desktop.revision; return backup.commit(payload, () => desktop.assertRevision(revision)) }
     case 'cancelBackup': return backup.clear()
+    case 'terminal': {
+      const revision = desktop.revision
+      return operations.terminal(payload, () => desktop.assertRevision(revision))
+    }
+    case 'closeTerminals': return operations.closeTerminals()
     case 'browseFiles': { const i = parse(z.object({ profileId: idSchema, request: z.unknown() }).strict(), payload); const revision = desktop.revision; return files.browse(i.profileId, i.request, () => desktop.assertRevision(revision)) }
     case 'fileWorkspace': return files.workspace(payload)
     case 'getFileAccess': { const i = parse(z.object({ profileId: idSchema, serverId: idSchema }).strict(), payload); return files.access(i.profileId, i.serverId) }
@@ -109,7 +114,7 @@ async function dispatch(method: string, payload: unknown): Promise<unknown> {
     case 'startFileTransfer': { const i = parse(z.object({ profileId: idSchema, request: z.unknown() }).strict(), payload); const revision = desktop.revision; return files.start(i.profileId, i.request, () => desktop.assertRevision(revision)) }
     case 'getMcpLockSettings': return desktop.get()
     case 'saveMcpLockSettings': return desktop.save(payload)
-    case 'lockDesktop': try{knowledge.interruptPending();assets.interruptPending()}finally{backup.clear();desktop.lock()}return
+    case 'lockDesktop': operations.closeTerminals(); try{knowledge.interruptPending();assets.interruptPending()}finally{backup.clear();desktop.lock()}return
     case 'listApplications': return applications.list(payload)
     case 'saveApplication': return applications.save(payload)
     case 'deleteApplication': return applications.remove(payload)

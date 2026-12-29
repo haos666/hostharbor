@@ -1,5 +1,5 @@
 import type { ServerTags } from './server-tags'
-export type Section = 'servers' | 'knowledge' | 'assets' | 'inspections' | 'credentials' | 'connections' | 'operations' | 'audit' | 'settings'
+export type Section = 'servers' | 'terminal' | 'knowledge' | 'assets' | 'inspections' | 'credentials' | 'connections' | 'operations' | 'audit' | 'settings'
 import type { Result } from './errors'
 
 export interface AppStatus {
@@ -23,6 +23,7 @@ export interface ApprovalReminder { sequence: number; count: number; operationId
 export interface ApprovalNavigation { operationId?: string; sequence: number }
 
 export interface HostHarborApi {
+  terminal(request: import('./terminal').TerminalRequest): Promise<Result<import('./terminal').TerminalFrame>>
   queryAssets(input:import('./assets').AssetListInput):Promise<Result<import('./assets').AssetPage>>
   getAsset(id:string):Promise<Result<import('./assets').AssetDocument>>
   saveAsset(input:import('./assets').AssetSave):Promise<Result<import('./assets').AssetDocument>>
@@ -215,6 +216,7 @@ export interface OperationGuidance {
   message: string
 }
 export interface Operation {
+  desktopTerminal?: true
   transfer?: import('./files').TransferSpec
   fileResult?: import('./files').TransferResult
   agentGuidance?: OperationGuidance

@@ -46,6 +46,10 @@ function createWindow(): void {
   window.webContents.session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false))
   window.on('focus', () => approvalNotifications?.refreshBadge())
   window.webContents.once('did-finish-load', () => approvalNotifications?.refreshBadge())
+  window.webContents.on('render-process-gone', () => { void lockVault().catch(() => {}) })
+  window.webContents.on('did-start-navigation', (_event, _url, inPlace, mainFrame) => {
+    if (mainFrame && !inPlace) void core.call('closeTerminals').catch(() => {})
+  })
   window.on('closed', () => { window = null; void lockVault().catch(() => {}) })
   if (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) void window.loadURL(process.env.ELECTRON_RENDERER_URL)
   else void window.loadFile(join(__dirname, '../renderer/index.html'))
@@ -133,6 +137,7 @@ else {
         language.save(payload)
         return syncLanguage(true)
       },
+      'terminal:session': p => core.call('terminal', p),
       'files:browse': p => core.call('browseFiles', p),
       'files:workspace': p => core.call('fileWorkspace', p),
       'files:access': p => core.call('getFileAccess', p),

@@ -1,7 +1,7 @@
 import { createConnection, createServer, type Socket, type AddressInfo } from 'node:net'
 import { Server, utils, type Connection, type ServerChannel } from 'ssh2'
 
-export async function sshFixture(options: { username?: string; password?: string; forwardPort?: number; denyForward?: boolean; port?: number; holdAuth?: boolean; exec?: (command: string, stream: ServerChannel) => void } = {}) {
+export async function sshFixture(options: { shell?: (stream: ServerChannel) => void; size?: (cols: number, rows: number) => void; username?: string; password?: string; forwardPort?: number; denyForward?: boolean; port?: number; holdAuth?: boolean; exec?: (command: string, stream: ServerChannel) => void } = {}) {
   const clients = new Set<Connection>(), sockets = new Set<Socket>()
   const users: string[] = [], destinations: string[] = []
   let sessions = 0
@@ -13,7 +13,17 @@ export async function sshFixture(options: { username?: string; password?: string
       if (context.method === 'password' && context.username === (options.username ?? 'target-user') && context.password === (options.password ?? 'target-secret')) context.accept()
       else context.reject()
     })
-    client.on('session', (accept, reject) => { sessions++; if (!options.exec) { reject(); return } const session = accept(); session.on('exec', (acceptExec, _rejectExec, info) => options.exec!(info.command, acceptExec())) })
+    client.on('session', (accept, reject) => {
+      sessions++
+      if (!options.exec && !options.shell) return reject()
+      const session = accept()
+      if (options.exec) session.on('exec', (acceptExec, _rejectExec, info) => options.exec!(info.command, acceptExec()))
+      if (options.shell) {
+        session.on('pty', (ok, _reject, info) => { options.size?.(info.cols, info.rows); ok() })
+        session.on('window-change', (_ok, _reject, info) => options.size?.(info.cols, info.rows))
+        session.on('shell', ok => options.shell!(ok()))
+      }
+    })
     client.on('tcpip', (accept, reject, info) => {
       destinations.push(info.destIP)
       if (!options.forwardPort || options.denyForward || info.destIP !== 'target.internal' || info.destPort !== options.forwardPort) { reject(); return }

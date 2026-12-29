@@ -1,0 +1,77 @@
+// Runs inside the isolated i18n smoke harness. Never use saved connections.
+module.exports = async function verifyTerminal({ window, evaluate, wait, click, screenshot, pause }) {
+  const { Server, utils } = require('ssh2')
+  const assert = require('node:assert/strict')
+  const connections = new Set()
+  let shells = 0
+  const server = new Server({ hostKeys: [utils.generateKeyPairSync('ecdsa', { bits: 256 }).private] }, client => {
+    connections.add(client)
+    client.on('error', () => {})
+    client.on('close', () => connections.delete(client))
+    client.on('authentication', ctx => ctx.method === 'password' && ctx.password === 'synthetic-pty' ? ctx.accept() : ctx.reject())
+    client.on('session', accept => {
+      const session = accept()
+      session.on('pty', ok => ok())
+      session.on('shell', ok => {
+        const stream = ok()
+        shells++
+        stream.on('error', () => {})
+        stream.write('synthetic-' + shells + ' $ ')
+        stream.on('data', data => stream.write(data))
+      })
+    })
+  })
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+  try {
+    window.setContentSize(960, 650)
+    await evaluate(`(async () => {
+      const api = window.hostharbor
+      const credential = await api.saveCredential({ name: 'Fixture', kind: 'password', password: 'synthetic-pty' })
+      const saved = await api.saveServer({ name: 'Synthetic SSH', host: '127.0.0.1', username: 'fixture', port: ${server.address().port}, credentialId: credential.value.id })
+      const test = await api.testConnection(saved.value.id)
+      await api.trustHost(test.value.challengeId)
+    })()`)
+    await wait(`!!document.querySelector('.server-row-actions button[title="New SSH terminal"]')`)
+    await screenshot('terminal-server')
+    await evaluate(`document.querySelector('.server-row-actions button[title="New SSH terminal"]').click()`)
+    await wait(`document.querySelector('.xterm-rows')?.textContent.includes('synthetic-1')`)
+    assert.equal(await evaluate(`getComputedStyle(document.querySelector('.xterm-rows span')).whiteSpace`), 'pre')
+    await window.webContents.insertText('echo 你好')
+    await wait(`document.querySelector('.xterm-rows')?.textContent.includes('你好')`)
+    await evaluate(`(() => {
+      const data = new DataTransfer()
+      data.setData('text/plain', 'synthetic-one\\nsynthetic-two')
+      document.querySelector('.xterm-helper-textarea').dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
+    })()`)
+    await wait(`!!document.querySelector('.pty-notice')`)
+    await click('Cancel', '.pty-notice button')
+    assert.equal(await evaluate(`document.querySelector('.xterm-rows').textContent.includes('synthetic-one')`), false)
+    await click('Servers', 'aside nav button')
+    await click('Terminal', 'aside nav button')
+    await wait(`document.querySelector('.xterm-rows')?.textContent.includes('你好')`)
+    await evaluate(`document.querySelector('button[title="Split left and right"]').click()`)
+    await wait(`!!document.querySelector('.pty-servers button')`)
+    await evaluate(`document.querySelector('.pty-servers button').click()`)
+    await wait(`document.querySelectorAll('.pty-bar .connected').length===2`)
+    assert.equal(shells, 2)
+    await screenshot('terminal-split')
+    await evaluate(`document.querySelector('.pty-toolbar button[title="New SSH terminal"]').click()`)
+    await wait(`!!document.querySelector('.pty-servers button')`)
+    await evaluate(`document.querySelector('.pty-servers button').click()`)
+    await wait(`document.querySelectorAll('.pty-bar .connected').length===3`)
+    await evaluate(`document.querySelector('.pty-body:not([hidden]) .pty-bar button[title="Close"]').click()`)
+    await wait(`document.querySelectorAll('.pty-bar .connected').length===2`)
+    await evaluate(`document.querySelector('.pty-pane .pty-bar button[title="Close"]').click()`)
+    await wait(`document.querySelectorAll('.pty-bar .connected').length===1`)
+    await pause(200)
+    assert.equal(shells, 3)
+    await evaluate(`window.hostharbor.lockVault()`)
+    await wait(`!document.querySelector('.xterm') && !!document.querySelector('.locked-page')`)
+    await pause(250)
+    assert.equal(connections.size, 0)
+    console.log('PASS: isolated SSH PTY, Unicode input, navigation, split, tabs, desktop lock')
+  } finally {
+    for (const client of connections) client.end()
+    server.close()
+  }
+}

@@ -421,6 +421,11 @@ async function verifyKnowledge(){
 async function verify() {
   assert.ok(preferredSystemLanguages().every(language => typeof language === 'string'))
   await wait(`!!document.querySelector('aside nav button')`)
+  if (process.env.HOSTHARBOR_TERMINAL_ONLY === '1') {
+    await evaluate(`(async()=>{const a=window.hostharbor;await a.setupSecurity({password:'synthetic-i18n-password',recovery:'synthetic-i18n-recovery'});await a.unlockVault('synthetic-i18n-password');await a.saveLanguage('en')})()`)
+    await wait(`document.documentElement.lang==='en'`)
+    return require('./terminal-native.cjs')({ window, evaluate, wait, click, screenshot, pause })
+  }
   if(process.env.HOSTHARBOR_KNOWLEDGE_ONLY==='1'||process.env.HOSTHARBOR_ASSET_LAYOUT_ONLY==='1'||process.env.HOSTHARBOR_SERVER_LAYOUT_ONLY==='1'){
     await evaluate(`(async()=>{const a=window.hostharbor;await a.setupSecurity({password:'synthetic-i18n-password',recovery:'synthetic-i18n-recovery'});await a.unlockVault('synthetic-i18n-password');await a.saveLanguage('en')})()`)
     await wait(`document.documentElement.lang==='en'`);await pause(2200);if(process.env.HOSTHARBOR_KNOWLEDGE_ONLY==='1')await verifyKnowledge();else if(process.env.HOSTHARBOR_SERVER_LAYOUT_ONLY==='1')await verifyServerPagination();else await verifyAssets();return
