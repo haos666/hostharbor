@@ -39,6 +39,7 @@ export function TerminalPicker({ servers, title, open, dismiss, manage }: {
     <div className="pty-heading">
       <div className="pty-emblem"><SquareTerminal size={23}/></div>
       <h2 id="pty-picker-title">{title}</h2>
+      <div className="pty-summary"><kbd>↑</kbd><kbd>↓</kbd>{msg('terminal.select')}<kbd>↵</kbd>{msg('terminal.connect')}</div>
       {dismiss ? <button title={msg('terminal.close')} onClick={dismiss}><X size={17}/></button>
         : <button onClick={manage}>{msg('terminal.manage')}<ArrowRight size={14}/></button>}
     </div>
@@ -61,27 +62,32 @@ export function TerminalPicker({ servers, title, open, dismiss, manage }: {
           }}/>
         {query && <button title={msg('terminal.clear')} onClick={() => { search(''); move(0); input.current?.focus() }}><X size={14}/></button>}
       </div>
-      <div className="pty-summary">{msg('navigation.servers')}<b>{matches.length}</b>
-        <span><kbd>↑</kbd><kbd>↓</kbd>{msg('terminal.select')}<kbd>↵</kbd>{msg('terminal.connect')}</span>
+      <div className="pty-results-table">
+        <div className="pty-columns">
+          <span>{msg('navigation.servers')} <b>{matches.length}</b></span>
+          <span>{msg('tags.title')}</span>
+          <span>{msg('serversPage.connectionRoute')}</span>
+          <span>{msg('credentialsPage.actions')}</span>
+        </div>
+        <div className="pty-servers" role="listbox" id="pty-results" aria-label={msg('navigation.servers')} ref={list}>
+          {matches.map(({server: s, items}, i) => <button key={s.id} id={'pty-option-' + i}
+            role="option" aria-selected={i === index} disabled={!s.credentialId} onClick={() => open(s)}
+            title={s.name + ' · ' + endpoint(s)}>
+            <Server size={17}/>
+            <span className="pty-identity"><strong>{s.name}</strong><small>{endpoint(s)}</small></span>
+            <span className="pty-tag">{items.length ? <TagChip tag={items[0]}/> : '—'}</span>
+            <small className="pty-route">{s.route.type === 'direct' ? msg('serversPage.direct') : s.route.type === 'socks5' ? 'SOCKS5' : msg('terminal.jump')}</small>
+            {s.credentialId ? <span className="pty-go">{msg('terminal.connect')}{index === i ? <CornerDownLeft size={14}/> : <ArrowRight size={14}/>}</span>
+              : <span className="pty-unbound" title={msg('serversPage.noCredentialsBound')}><KeyRound size={14}/>{msg('serversPage.unbound')}</span>}
+          </button>)}
+        </div>
+        {!matches.length && <div className="pty-empty">
+          <Server size={25}/>{msg(servers.length ? 'serversPage.noMatchingServers' : 'serversPage.addYourFirstServer')}
+          <button onClick={() => { if (servers.length) { search(''); move(0); input.current?.focus() } else manage() }}>
+            {msg(servers.length ? 'terminal.clear' : 'terminal.manage')}
+          </button>
+        </div>}
       </div>
-      <div className="pty-servers" role="listbox" id="pty-results" aria-label={msg('navigation.servers')} ref={list}>
-        {matches.map(({server: s, items}, i) => <button key={s.id} id={'pty-option-' + i}
-          role="option" aria-selected={i === index} disabled={!s.credentialId} onClick={() => open(s)}
-          title={s.name + ' · ' + endpoint(s)}>
-          <Server size={17}/>
-          <span className="pty-identity"><strong>{s.name}</strong><small>{endpoint(s)}</small></span>
-          {items.length > 0 && <TagChip tag={items[0]}/>}
-          {s.route.type !== 'direct' && <small className="pty-route">{s.route.type === 'socks5' ? 'SOCKS5' : msg('terminal.jump')}</small>}
-          {s.credentialId ? <span className="pty-go">{msg('terminal.connect')}{index === i ? <CornerDownLeft size={14}/> : <ArrowRight size={14}/>}</span>
-            : <span className="pty-unbound"><KeyRound size={14}/>{msg('serversPage.noCredentialsBound')}</span>}
-        </button>)}
-      </div>
-      {!matches.length && <div className="pty-empty">
-        <Server size={25}/>{msg(servers.length ? 'serversPage.noMatchingServers' : 'serversPage.addYourFirstServer')}
-        <button onClick={() => { if (servers.length) { search(''); move(0); input.current?.focus() } else manage() }}>
-          {msg(servers.length ? 'terminal.clear' : 'terminal.manage')}
-        </button>
-      </div>}
     </div>
     <div className="pty-tip"><ShieldCheck size={15}/>{msg('terminal.verify')}</div>
   </div>

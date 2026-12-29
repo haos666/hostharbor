@@ -544,3 +544,9 @@ Start new feature and internationalization branches from current `origin/main`. 
 - [x] npm run check 通过 1124 项，跳过 2 项。隔离 Electron 窗口加载 arm64 包内 app.asar，验证本机 TTY 输入、退出码和审计、切页保留、标签样式、合成 SSH 分屏、Vim 和桌面锁定。测试 Core 使用临时 HOME。
 - [ ] 下一批发布时同步 GitHub Issue 及 PR，验收包括本机启动、SSH 直达和桌面锁定断开。Intel 原生回归待执行。
 - [x] 本机无活动操作或已连接客户端时原位替换并重启。签名、包内容、Core 子进程和 schema 21 快检通过。新旧 ZIP 及截图位于 work/app-archives.noindex/local-shell-20261229-1642/，已注销并清理展开的旧副本。
+
+### 2026-12-29 · SSH 选择列表
+
+- [x] 新建和分屏选择器共用四列表头与行布局，补齐直接连接、空标签和未绑定状态，增加逐行分隔和整行选中提示。
+- [x] npm run check 通过 1124 项，跳过 2 项。arm64 打包版用合成数据在英文 960×650、中文 1240×840 下检查四列起点、分隔线和行宽，验证筛选、键盘连接及分屏。新包和截图归档于 work/app-archives.noindex/ssh-picker-20261229/，旧版对应 local-shell-20261229-1642/local.zip。两份 ZIP 已逐文件验证。
+- [ ] 下一批发布时将列对齐及行分隔验收补入终端 Issue / PR。

@@ -86,12 +86,18 @@ while True:
       const saved = await api.saveServer({ name: 'Synthetic SSH', host: '127.0.0.1', username: 'fixture', port: ${server.address().port}, credentialId: credential.value.id })
       const test = await api.testConnection(saved.value.id)
       await api.trustHost(test.value.challengeId)
+      const tagged = []
       for (const [index, name] of ['Fixture API', 'Fixture database', 'Fixture cache', 'Fixture worker', 'Fixture QA'].entries()) {
-        await api.saveServer({ name, host: 'fixture-' + index + '.invalid', port: 22, username: 'test', credentialId: index === 4 ? null : credential.value.id })
+        const route = index === 1 ? { type: 'ssh-jump', serverId: saved.value.id }
+          : index === 3 ? { type: 'socks5', host: 'proxy.invalid', port: 1080, authentication: { type: 'none' } }
+          : { type: 'direct' }
+        const result = await api.saveServer({ name, host: 'fixture-' + index + '.invalid', port: 22, username: 'test', route, credentialId: index === 4 ? null : credential.value.id })
+        if (index !== 2) tagged.push(result.value.id)
       }
       const tags = await api.getServerTags()
       const tag = { id: crypto.randomUUID(), name: 'Lab', color: '#80cbb4' }
-      await api.saveServerTags({ ...tags.value, tags: [tag], assignments: { [saved.value.id]: [tag.id] } })
+      const other = { id: crypto.randomUUID(), name: 'Sandbox', color: '#82bfff' }
+      await api.saveServerTags({ ...tags.value, tags: [tag, other], assignments: { [saved.value.id]: [tag.id], ...Object.fromEntries(tagged.map(id => [id, [other.id]])) } })
     })()`)
     await wait(`!!document.querySelector('.server-row-actions button[title="New SSH terminal"]')`)
     await wait(`document.querySelectorAll('.server-row').length === 6`)
@@ -100,11 +106,25 @@ while True:
     await wait(`document.querySelector('.xterm-rows')?.textContent.includes('LOCAL-42')`)
     await evaluate(`document.querySelector('.pty-ssh').click()`)
     await wait(`!!document.querySelector('.pty-servers .server-tag-chip')`)
+    async function checkColumns() {
+      assert.equal(await evaluate(`(() => {
+        const headers = [...document.querySelectorAll('.pty-columns > span')]
+        const rows = [...document.querySelectorAll('.pty-servers button')]
+        const left = el => el.getBoundingClientRect().left
+        return headers.length === 4 && rows.length === 6 &&
+          new Set(rows.map(row => row.querySelector('.pty-route').textContent)).size === 3 &&
+          rows.every((row, i) => (!i || getComputedStyle(row).borderTopWidth === '1px') &&
+            row.scrollWidth <= row.clientWidth &&
+            [0, 2, 3, 4].every((column, j) => Math.abs(left(row.children[column]) - left(headers[j])) < 1))
+      })()`), true)
+    }
+    await checkColumns()
     await screenshot('terminal-picker')
     await evaluate(`window.hostharbor.saveLanguage('zh-CN')`)
     await wait(`document.documentElement.lang==='zh-CN'`)
     window.setContentSize(1240, 840)
     await pause(300)
+    await checkColumns()
     await screenshot('terminal-picker-cn')
     await evaluate(`window.hostharbor.saveLanguage('en')`)
     await wait(`document.documentElement.lang==='en'`)
