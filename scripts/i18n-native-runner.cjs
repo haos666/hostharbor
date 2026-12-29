@@ -5,7 +5,7 @@ const { app, BrowserWindow, utilityProcess, Tray, dialog, ipcMain, shell } = req
 
 const directory = process.argv[2], phase = process.argv[3], root = resolve(__dirname, '..')
 if (!directory || !isAbsolute(directory) || basename(directory) !== 'data' || !basename(dirname(directory)).startsWith('hostharbor-i18n-native-') || !['initial', 'restart', 'system-restart'].includes(phase)) throw new Error('Requires the isolated temporary directory and phase from i18n-native-smoke.cjs')
-if (process.env.HOSTHARBOR_TERMINAL_ONLY === '1') {
+if (process.env.HOSTHARBOR_TERMINAL_ONLY === '1' || process.env.HOSTHARBOR_UI_ONLY === '1') {
   writeFileSync(join(directory, '.zshrc'), "PROMPT='~ % ' \n")
 }
 let systemLanguages = ['zh-CN']
@@ -18,7 +18,7 @@ app.setAppPath(root)
 const originalFork = utilityProcess.fork.bind(utilityProcess)
 utilityProcess.fork = (entry, args, options) => {
   if (options?.serviceName !== 'HostHarbor Core') return originalFork(entry, args, options)
-  if (process.env.HOSTHARBOR_TERMINAL_ONLY === '1') options = { ...options, env: { ...process.env, HOME: directory } }
+  if (process.env.HOSTHARBOR_TERMINAL_ONLY === '1' || process.env.HOSTHARBOR_UI_ONLY === '1') options = { ...options, env: { ...process.env, HOME: directory } }
   return originalFork(entry, [args[0], '0'], options)
 }
 let tagReads=0, serverReads=0
@@ -474,9 +474,10 @@ async function verify() {
     await wait(`document.documentElement.lang==='en'`)
     return require('./terminal-native.cjs')({ window, evaluate, wait, click, screenshot, pause })
   }
-  if(process.env.HOSTHARBOR_PROFILE_ONLY==='1'||process.env.HOSTHARBOR_LAN_ONLY==='1'||process.env.HOSTHARBOR_KNOWLEDGE_ONLY==='1'||process.env.HOSTHARBOR_ASSET_LAYOUT_ONLY==='1'||process.env.HOSTHARBOR_SERVER_LAYOUT_ONLY==='1'){
+  if(process.env.HOSTHARBOR_UI_ONLY==='1'||process.env.HOSTHARBOR_PROFILE_ONLY==='1'||process.env.HOSTHARBOR_LAN_ONLY==='1'||process.env.HOSTHARBOR_KNOWLEDGE_ONLY==='1'||process.env.HOSTHARBOR_ASSET_LAYOUT_ONLY==='1'||process.env.HOSTHARBOR_SERVER_LAYOUT_ONLY==='1'){
     await evaluate(`(async()=>{const a=window.hostharbor;await a.setupSecurity({password:'synthetic-i18n-password',recovery:'synthetic-i18n-recovery'});await a.unlockVault('synthetic-i18n-password');await a.saveLanguage('en')})()`)
     await wait(`document.documentElement.lang==='en'`);await pause(2200)
+    if(process.env.HOSTHARBOR_UI_ONLY==='1') return require('./ui-native.cjs')({evaluate,wait,window,screenshot,pause})
     if(process.env.HOSTHARBOR_PROFILE_ONLY==='1') return require('./profile-native.cjs')({evaluate,wait,click,window,screenshot})
     if(process.env.HOSTHARBOR_LAN_ONLY==='1')await require('./mcp-lan-native.cjs')({evaluate,wait,click,window,screenshot});else if(process.env.HOSTHARBOR_KNOWLEDGE_ONLY==='1')await verifyKnowledge();else if(process.env.HOSTHARBOR_SERVER_LAYOUT_ONLY==='1')await verifyServerPagination();else await verifyAssets();return
   }

@@ -564,3 +564,10 @@ Start new feature and internationalization branches from current `origin/main`. 
 - [x] npm run check 通过 1124 项、跳过 2 项。双语原生三阶段通过。HOSTHARBOR_PROFILE_ONLY=1 node scripts/i18n-native-smoke.cjs 和 macOS arm64 包内测试验证 960×650 与 1240×840 布局、编辑保存、筛选撤权及保留审批选项。
 - [x] work/app-archives.noindex/profile-ui-20261229/ 保存已逐文件验证的 ZIP 和合成数据截图。测试副本已注销并清理，本机应用未替换或重启。
 - [ ] 下批发布同步接入 UI 与批量授权 Issue / PR，验收覆盖窄窗口、LAN 对齐和批量权限边界。
+
+### 2026-12-29 · 工作区双语布局复查
+
+- [x] 修正审批、日志、巡检在最小窗口的横向溢出，统一列表、筛选和设置页文字尺寸，处理长名称和英文提示。
+- [x] npm run check 通过 1124 项、跳过 2 项。原生语言切换三阶段通过。HOSTHARBOR_UI_ONLY=1 node scripts/i18n-native-smoke.cjs 使用合成数据检查 20 个视图 × 中英文 × 960×650 和 1240×840，覆盖横向溢出、搜索提示及模块图标对齐。
+- [ ] 下批发布同步双语布局 Issue / PR，验收包含长文本、最小窗口操作列可见性和语言切换。暂不替换本机应用。
+- [x] macOS arm64 包内资源通过同一套 80 场景检查。work/app-archives.noindex/ui-review-20261229/ 保存前后对比和逐文件验证的 ZIP。临时应用已清理，lsregister 注销返回 -10814，release 与 work 中仅保留原有运行包。

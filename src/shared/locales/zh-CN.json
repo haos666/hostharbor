@@ -643,6 +643,8 @@
   "operationList.search": "查询",
   "operationList.reset": "重置",
   "operationList.searching": "正在查询…",
+  "operationList.single": "共 1 条操作",
+  "operationList.desktopSsh": "桌面 SSH",
   "operationList.valueOperations": "共 {value0} 条操作",
   "operationList.operationSearch": "操作查询",
   "operationList.finishedUpdatesEvery3Seconds": "已结束 · 每 3 秒更新",
