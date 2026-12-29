@@ -557,3 +557,10 @@ Start new feature and internationalization branches from current `origin/main`. 
 - [x] npm run check 通过 1124 项，跳过 2 项。arm64 包内原生回归验证无服务器时两种本机分屏、最近访问与去重、键盘选择、列对齐、搜索、SSH 分屏与锁定。
 - [x] 按用户要求暂缓替换。新包和截图在 work/app-archives.noindex/terminal-recent-20261229/，与在用版本对应的 ssh-picker-20261229/ 均已逐文件验证。已清理测试副本，未重启。
 - [ ] 下批发布同步终端 Issue / PR，包含分组、分屏选择和布局验收。
+
+### 2026-12-29 · 接入列表与授权弹窗
+
+- [x] 工具栏统一为 32px，高度一致的接入行、同行 LAN 标记及自适应操作区。资产与知识模块共用筛选范围内的批量读取和写入操作，不改变筛选之外的授权。
+- [x] npm run check 通过 1124 项、跳过 2 项。双语原生三阶段通过。HOSTHARBOR_PROFILE_ONLY=1 node scripts/i18n-native-smoke.cjs 和 macOS arm64 包内测试验证 960×650 与 1240×840 布局、编辑保存、筛选撤权及保留审批选项。
+- [x] work/app-archives.noindex/profile-ui-20261229/ 保存已逐文件验证的 ZIP 和合成数据截图。测试副本已注销并清理，本机应用未替换或重启。
+- [ ] 下批发布同步接入 UI 与批量授权 Issue / PR，验收覆盖窄窗口、LAN 对齐和批量权限边界。

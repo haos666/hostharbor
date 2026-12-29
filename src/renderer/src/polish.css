@@ -121,7 +121,7 @@ pre, code, dd { overflow-wrap: anywhere; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; } }
 /* Long access forms keep their actions visible, just like asset drawers. */
-.agent-dialog.profile-editor { padding: 0; overflow: hidden; }
+.agent-dialog.profile-editor { width: min(582px, calc(100vw - 48px)); padding: 0; overflow: hidden; }
 .profile-editor > form { display: flex; flex-direction: column; max-height: min(720px, calc(85dvh - 2px)); }
 .profile-editor .profile-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .profile-editor .profile-fields { padding: 24px; overflow: visible; }
@@ -136,26 +136,51 @@ button.credential-secondary, button.quiet-button { display: inline-flex; align-i
 
 .connections-workspace > [role=tabpanel]:has(.profile-list-workspace) { display: flex; flex-direction: column; overflow: hidden; }
 .connections-workspace .mcp-service, .connections-workspace .agent-hint { flex-shrink: 0; }
-.profile-list-workspace { display: flex; flex-direction: column; flex: 1; min-height: 180px; gap: 12px; overflow: hidden; }
-.profile-list-filters { display: flex; gap: 10px; flex-shrink: 0; }
-.profile-list-filters input { flex: 1; min-width: 100px; }
-.profile-list-filters select { width: 180px; }
-.profile-table-scroll { flex: 1; overflow: auto; min-height: 0; border: 1px solid #2c3e3b; border-radius: 10px; }
+.connections-workspace > [role=tabpanel] > .agent-hint { margin: 10px 0 14px; line-height: 1.6; }
+.profile-list-workspace { display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 12px; overflow: hidden; container-type: inline-size; }
+.profile-list-filters { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.profile-list-filters .credential-search { width: min(300px, 60%); }
+.profile-list-filters select { width: 116px; }
+.profile-list-filters select, .profile-pagination select, .profile-pagination .credential-secondary {
+  height: 32px; min-height: 32px; padding: 0 10px; font-size: 11px;
+}
+.profile-table-scroll { flex: 1; overflow: auto; min-height: 0; border: 1px solid #2c3b3e; border-radius: 10px; }
 .profile-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 12px; }
-.profile-table th { position: sticky; top: 0; z-index: 1; text-align: left; background: #1b302c; color: #a0b7ae; font-weight: 500; }
-.profile-table th, .profile-table td { padding: 13px 14px; border-bottom: 1px solid #2c3e3b; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.profile-table th:nth-child(1) { width: 16%; } .profile-table th:nth-child(2) { width: 25%; } .profile-table th:nth-child(3) { width: 10%; } .profile-table th:nth-child(4) { width: 13%; } .profile-table th:nth-child(5) { width: 36%; }
+.profile-table th { position: sticky; top: 0; z-index: 1; text-align: left; height: 40px; background: #172226; color: #97ada6; font-size: 11px; font-weight: 500; }
+.profile-table th, .profile-table td { padding: 0 12px; border-bottom: 1px solid #293b3e; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.profile-table td { height: 50px; vertical-align: middle; }
+.profile-table th:nth-child(1) { width: 21%; }
+.profile-table th:nth-child(3) { width: 94px; }
+.profile-table th:nth-child(4) { width: 104px; }
+.profile-table th:nth-child(5) { width: 180px; }
+.profile-name { display: flex; align-items: center; gap: 7px; }
+.profile-name strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 550; }
+.profile-lan { flex: none; padding: 2px 5px; font-size: 10px; font-weight: 500; color: #a7cbee; background: #1c2e39; border: 1px solid #365064; border-radius: 4px; }
 .profile-table tbody tr:hover { background: #192b2b; }
 .profile-table .profile-table-empty { text-align: center; padding: 40px 15px; color: #91aaa1; }
 .profile-status { border: 1px solid #425954; padding: 3px 7px; border-radius: 5px; font-size: 11px; }
 .profile-status-active { color: #a6e8d1; border-color: #417461; } .profile-status-expired { color: #d9bd83; border-color: #776645; } .profile-status-deleted, .profile-status-revoked { color: #9caea7; }
-.profile-list-actions { display: flex; gap: 12px; align-items: center; min-height: 24px; }
-.profile-list-actions .text-button { display: inline-flex; gap: 4px; align-items: center; font-size: 12px; white-space: nowrap; padding: 3px 0; }
+.profile-list-actions { display: flex; align-items: center; gap: 3px; }
+.profile-list-actions .text-button { display: inline-flex; align-items: center; justify-content: center; gap: 4px; width: 28px; height: 28px; padding: 0; border-radius: 5px; color: #a6c2b9; font-size: 11px; white-space: nowrap; }
+.profile-list-actions .text-button:hover:not(:disabled) { background: #263d39; color: #baf4de; }
+.profile-list-actions .text-button span { display: none; }
+@container (min-width: 920px) {
+  .profile-table th:nth-child(5) { width: 354px; }
+  .profile-list-actions { gap: 8px; }
+  .profile-list-actions .text-button { width: auto; padding: 0 3px; }
+  .profile-list-actions .text-button span { display: inline; }
+  html[lang=en] .profile-table th:nth-child(5) { width: 466px; }
+}
+@container (min-width: 920px) and (max-width: 1099px) {
+  html[lang=en] .profile-table th:nth-child(5) { width: 180px; }
+  html[lang=en] .profile-list-actions { gap: 3px; }
+  html[lang=en] .profile-list-actions .text-button { width: 28px; padding: 0; }
+  html[lang=en] .profile-list-actions .text-button span { display: none; }
+}
 .profile-list-actions .profile-delete { color: #d7aaa0; } .profile-deleted-time { color: #8ea59c; font-size: 11px; }
 .profile-pagination, .profile-pagination > div { display: flex; align-items: center; gap: 10px; }
-.profile-pagination { justify-content: space-between; flex-shrink: 0; font-size: 12px; color: #9aafa8; }
-.profile-pagination select { width: 110px; } .profile-pagination .credential-secondary { padding: 7px 10px; font-size: 12px; }
-@media (max-width: 1100px) { .profile-table { min-width: 850px; } }
+.profile-pagination { padding-top: 0; justify-content: space-between; flex-shrink: 0; font-size: 12px; color: #9aafa8; }
+.profile-pagination select { width: 110px; }
 
 /* Native selects can keep :focus-visible after a pointer opens their popup.
    Keep DOM focus and keyboard behavior; only change its visual presentation. */
@@ -260,7 +285,6 @@ html[lang=en] .compact-operation-query .operation-query-table th:nth-child(5) { 
 html[lang=en] .compact-operation-query .operation-query-table th:nth-child(6) { width: 170px; }
 html[lang=en] .compact-operation-query .operation-query-table th:nth-child(7) { width: 130px; }
 html[lang=en] .compact-operation-query .operation-query-table th:nth-child(8) { width: 85px; }
-html[lang=en] .profile-table { min-width: 1000px; }
 html[lang=en] .file-records-table { min-width: 820px; }
 
 html[lang=en] .file-records-table th:nth-child(3) { width: 120px; }
@@ -365,7 +389,6 @@ html[lang=en] .file-records-table th:nth-child(6) { width: 85px; }
 .channel-policy-dialog .approval-settings { padding:24px; }.channel-policy-dialog .credentials-header { margin-bottom:20px; }.channel-policy-dialog .credentials-header h1 { font-size:23px; }
 .channel-policy-choice { margin-bottom:24px; padding:16px; border:1px solid #304742; border-radius:10px; }.channel-policy-choice>div { display:flex; gap:10px; flex-wrap:wrap; }.channel-policy-choice p { font-size:12px; color:#a0b7af; line-height:1.7; }.channel-policy-choice button[aria-pressed=true] { background:#24463c; border-color:#82c8b1; color:#b5edda; opacity:1; }
 .channel-policy-dialog .policy-modes { grid-template-columns:repeat(2,minmax(0,1fr)); }.channel-policy-dialog .policy-mode-card button { min-height:135px; }
-.profile-list-actions { flex-wrap:wrap; }
 .profile-policy-source { display:block; font-size:11px; line-height:1.6; color:#8fa99e; margin-top:3px; }
 .channel-policy-dialog .credentials-header .page-label { display:none; }
 .channel-policy-dialog .credentials-header h1 { font-size:18px; margin:0; }
@@ -436,8 +459,11 @@ html[lang=en] .file-records-table th:nth-child(6) { width: 85px; }
 .server-list-tools .server-tag-toolbar { margin:0; gap:6px; }
 .server-list-tools .server-tag-toolbar select { width:116px; height:32px; min-height:32px; padding:5px 9px; font-size:11px; }
 .server-list-tools .server-tag-toolbar > button { height:32px; min-height:32px; padding:5px 9px; gap:5px; font-size:11px; white-space:nowrap; }
-.servers-page .server-list-tools .credential-search { width:180px; height:32px; }
-.server-list-tools .credential-search input { min-width:0; padding:6px 0; font-size:11px; }
+.servers-page .server-list-tools .credential-search { width:180px; }
+/* Keep list filters at the server toolbar density. */
+.credential-search, .mcp-tool-search, .inspection-module-search,
+.inspection-module-filters > :is(select,button), .inspection-module-filters input[type=datetime-local] { height:32px; min-height:32px; }
+.credential-search input, .mcp-tool-search input { min-width:0; padding:6px 0; font-size:11px; }
 .server-header-actions { display:grid; grid-auto-flow:column; grid-auto-columns:1fr; gap:10px; }
 .server-header-actions > button { display:inline-flex; align-items:center; justify-content:center; gap:7px; padding:10px 15px; min-height:38px; font-size:12px; white-space:nowrap; }
 
@@ -665,8 +691,18 @@ dialog.unlock-dialog { padding:20px; }
 .knowledge-module-dialog{max-width:520px!important;padding:22px!important}.knowledge-module-dialog fieldset{display:grid;gap:12px;border:0;padding:0}.knowledge-module-dialog .agent-hint{font-size:11px}.knowledge-module-dialog h2,.knowledge-history h2{font-size:18px}.knowledge-history{max-width:620px!important}.knowledge-version-list{max-height:55vh;overflow:auto}.knowledge-version-list>div{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid #314a43;font-size:12px}.knowledge-version-list small{display:block;font-size:10px;color:#94aca5}
 .knowledge-toolbar .agent-check,.knowledge-module-dialog .agent-check{display:flex;flex-direction:row;align-items:center;gap:6px;white-space:nowrap}
 .knowledge-toolbar .agent-check input[type=checkbox],.knowledge-module-dialog .agent-check input[type=checkbox]{width:13px;height:13px;flex:0 0 13px;padding:0;margin:0;accent-color:#a2e8d2}
-.agent-dialog .knowledge-grants .profile-server-tools{flex-wrap:wrap}
-.agent-dialog .knowledge-grants .profile-server-tools select{height:30px;min-height:30px;width:150px;padding:0 8px;font-size:11px}
+.profile-editor .profile-server-tools { flex-wrap: wrap; }
+.profile-editor .grant-reads { margin-left: auto; }
+.profile-editor .profile-server-results .agent-check { margin: 0; min-height: 36px; font-size: 12px; line-height: 1.45; }
+.profile-editor .profile-server-results > :is(.asset-grant-row, label) + :is(.asset-grant-row, label) { border-top: 1px solid #304245; }
+.profile-editor .profile-server-results > :is(.asset-grant-row, label):hover { background: #203235; }
+.profile-editor .profile-server-results .asset-edit-grant { flex: none; font-size: 11px; }
+.profile-editor .asset-grant-row small { max-width: 44%; font-size: 11px; }
+.profile-editor .asset-grant-row .agent-check { overflow-wrap: anywhere; }
+.profile-editor .asset-write-options small { color: #94aaa5; font-size: 11px; }
+.profile-editor .profile-fields > label:not(.agent-check) { font-size: 12px; margin: 12px 0; }
+.profile-editor .profile-fields > label :is(input:not([type=checkbox]),select) { height: 32px; font-size: 12px; }
+.profile-editor .profile-fields > .agent-check { font-size: 12px; margin: 6px 0; }
 .knowledge-editor{border:none;min-width:0;padding:0;margin:0}
 .knowledge-editor .knowledge-meta label{min-width:0}
 .knowledge-editor textarea.asset-markdown-input{display:block;width:100%;min-width:0;resize:vertical}
@@ -703,7 +739,7 @@ dialog.unlock-dialog { padding:20px; }
 .knowledge-layout {display:grid;grid-template-rows:minmax(0,1fr);flex:1;min-height:0}
 .knowledge-tree,.knowledge-content {width:auto;min-width:0;min-height:0;overflow-wrap:anywhere;border:1px solid var(--line);border-radius:10px}
 .knowledge-tree {display:flex;flex-direction:column;padding:10px;background:#142126;gap:7px}
-.knowledge-layout .knowledge-tree .credential-search {height:30px;width:100%;flex-shrink:0;gap:6px;padding:0 8px}
+.knowledge-layout .knowledge-tree .credential-search {height:32px;width:100%;flex-shrink:0;gap:6px;padding:0 8px}
 .knowledge-tree .credential-search input {min-width:0;width:100%;font-size:12px;padding:4px 0}
 .knowledge-tree-heading {display:flex;align-items:center;justify-content:space-between;color:var(--muted);font-size:11px;padding-left:7px}
 .knowledge-tree-heading button[aria-pressed=true] {color:var(--accent);background:#26493d}

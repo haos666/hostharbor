@@ -1,3 +1,4 @@
+import { GrantSelection } from './GrantSelection'
 import { KnowledgeMaintenance, ReviewDetails } from './KnowledgeMaintenance'
 import { useLayoutEffect, useEffect, useRef, useState } from 'react'
 import { BookOpen, X, Settings, ArrowLeft, LoaderCircle, Search } from 'lucide-react'
@@ -932,7 +933,6 @@ export function KnowledgeGrants({
     [m.name, ...m.aliases, m.description].some((v) => v.toLowerCase().includes(query.trim().toLowerCase())),
   )
   const visible = matching.map((m) => m.id)
-  const allSelected = visible.length > 0 && visible.every((id) => ids.includes(id))
   function update(next: string[], edit: string[], mode = approval, allowCreate = create) {
     const retained = edit.filter((id) => next.includes(id))
     setIds(next)
@@ -956,6 +956,16 @@ export function KnowledgeGrants({
           <input type="checkbox" checked={create} onChange={(e) => update(ids, writes, approval, e.target.checked)} />
           {msg('knowledge.createGrant')}
         </label>
+        <label className="asset-write-mode">{msg('knowledge.approvals')}
+          <select
+            aria-label={msg('knowledge.approvals')}
+            value={approval ? 'manual' : 'auto'}
+            onChange={(e) => update(ids, writes, e.target.value === 'manual')}
+          >
+            <option value="manual">{msg('assetWrite.manual')}</option>
+            <option value="auto">{msg('assetWrite.auto')}</option>
+          </select>
+        </label>
         <small>{msg('knowledge.createEffect')}</small>
       </div>
       <div className="profile-server-tools">
@@ -969,24 +979,7 @@ export function KnowledgeGrants({
             setQuery(e.target.value)
           }}
         />
-        <button
-          type="button"
-          className="credential-secondary"
-          disabled={!visible.length}
-          onClick={() => {
-            update(allSelected ? ids.filter((id) => !visible.includes(id)) : [...new Set([...ids, ...visible])], writes)
-          }}
-        >
-          {msg(allSelected ? 'agentWorkspace.clearVisible' : 'agentWorkspace.selectVisible')}
-        </button>
-        <select
-          aria-label={msg('knowledge.approvals')}
-          value={approval ? 'manual' : 'auto'}
-          onChange={(e) => update(ids, writes, e.target.value === 'manual')}
-        >
-          <option value="manual">{msg('assetWrite.manual')}</option>
-          <option value="auto">{msg('assetWrite.auto')}</option>
-        </select>
+        <GrantSelection visible={visible} reads={ids} writes={writes} onChange={update} knowledge />
       </div>
       <div className="profile-server-results">
         {!matching.length && <p>{msg(modules.length ? 'knowledge.noResults' : 'knowledge.empty')}</p>}
