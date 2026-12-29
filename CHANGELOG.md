@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.0 — Project memory, interactive terminals and unified approvals (2026-12-29)
+
+[中文 / English release and upgrade notes](docs/releases/v0.4.0.md) · [macOS downloads and checksums](https://github.com/haos666/hostharbor/releases/tag/v0.4.0)
+
+- Added project knowledge modules with section retrieval and editing, local semantic search, linked evidence, health checks and Git-based maintenance.
+- Added a Markdown asset library with per-document grants, change review, version recovery and encrypted backup support. Profiles can have document access without SSH access.
+- Added desktop local and SSH terminals with tabs, split panes, search and recent targets. Only session metadata enters HostHarbor logs.
+- Unified pending approvals, running operations and completed history across commands, file transfers, desktop sessions and document writes. Added filtered bulk grants and improved compact bilingual layouts.
+- Added per-launch and per-profile opt-in LAN access for trusted private IPv4 networks. Loopback remains the default. HTTP traffic is unencrypted.
+- Updated the app and MCP versions to 0.4.0. Back up the full app data directory before migrating schema 15 to 21. Reconnect MCP clients after upgrading.
+
 ## 0.3.0 — Inspection workspace and server organization (2026-11-20)
 
 [Bilingual release and upgrade notes](docs/releases/v0.3.0.md). Consolidates the pending v0.2.0 source batch. [macOS arm64/x64 DMG, ZIP and checksums](https://github.com/haos666/hostharbor/releases/tag/v0.3.0) are published after both architectures passed release CI.

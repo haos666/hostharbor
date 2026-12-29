@@ -78,7 +78,7 @@ export class LocalMcpServer {
         if (request.method !== 'POST') { response.writeHead(405, { Allow: 'POST' }).end(); return }
         if (this.inFlight >= 16) { response.writeHead(429).end(); return }
         this.inFlight++
-        const mcp = new McpServer({ name: 'hostharbor', version: '0.3.0' }, { instructions: mcpInstructions })
+        const mcp = new McpServer({ name: 'hostharbor', version: '0.4.0' }, { instructions: mcpInstructions })
         const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true, maxRequestBodySize: 1048576 })
         const invoke = async (work: () => unknown) => {
           try {

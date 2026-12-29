@@ -585,3 +585,9 @@ Start new feature and internationalization branches from current `origin/main`. 
 - [x] 原创港口 SVG 横幅及中英文审批、终端和知识模块截图。使用隔离 Electron、虚构项目和本机回环测试服务。同步纠正知识与资产指南的审批入口。
 - [x] 本地 Markdown 渲染核对两份首页的相对路径、页内导航和图片，375 / 980 像素视口通过。npm run check 通过 1126 项，跳过 2 项。
 - [ ] 发布批次同步 GitHub Issue / PR，版本及安装包确定后更新下载链接和源码预览提示。本次未推送、打标签或发布。
+
+### 2026-12-29 · v0.4.0 发布批次 #7
+
+- [x] 汇总自 ecf5093 以来的知识、资产、终端、局域网、审批和双语界面改动，更新应用及 MCP 版本、更新日志、下载入口和升级说明。
+- [x] 本机 npm run check 通过 1126 项、跳过 2 项。npm run test:native 通过，覆盖系统密钥保护、独立 Core、模拟 SSH/SFTP 和加密备份。
+- [ ] 核对 PR 双架构构建、安装包校验和、GitHub Release 与公开下载。

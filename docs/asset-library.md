@@ -21,11 +21,11 @@
 
 `.hhbackup` 包含文档与标签，恢复时分配新的文档/标签 ID；同名标签合并并保留本机颜色。完全相同的文档可识别为重复，同名不同内容以新文档导入，保留已有内容。预览不包含正文。接入、授权与读取日志不会随备份恢复。
 
-初版使用 schema16；当前含写入能力的版本升级至 schema17。旧接入的 `assetIds` 默认为空数组，旧版二进制会拒绝打开新数据库；回退需要对应的升级前数据库/应用备份，不能只替换旧应用。备份总大小限制继续生效。
+v0.4.0 使用 schema 21。旧接入的 `assetIds` 默认为空数组，旧版二进制会拒绝打开新数据库；回退需要对应的升级前数据库/应用备份，不能只替换旧应用。备份总大小限制继续生效。
 
 ## English
 
-The **Asset library**, below Servers, stores free-form Markdown documents with a name and custom colored tags. Search names/tags, filter categories, edit, preview and delete documents. No database-specific fields or server binding are required. Preview renders a basic Markdown subset as text; HTML, scripts and remote images are inert.
+The **Asset library**, in the sidebar, stores free-form Markdown documents with a name and custom colored tags. Search names/tags, filter categories, edit, preview and delete documents. No database-specific fields or server binding are required. Preview renders a basic Markdown subset as text; HTML, scripts and remote images are inert.
 
 **Authorized agents receive the original document, including any credentials you enter.** Downstream clients, model providers or logs may retain it. This feature does not hide passwords from agents or automatically redact output. HostHarbor read records contain metadata only, not the body; subsequent agent commands, configuration writes or other downstream actions may retain that content.
 
@@ -35,7 +35,7 @@ Choose document grants separately from server grants when creating/editing an ag
 
 Core encrypts names, bodies and the separate tag catalog. Limits: 128 KiB body, 100-character name, 20 tags/document, 1,000 documents and 200 tags. Renderer content is transient, not stored in a persistent state store. Reading does not run SSH or AI.
 
-Encrypted backups include documents/tags, remap restored IDs and preserve existing content. Exact duplicates are skipped; same-name different documents import separately. Local tag colors win same-name merges. Grants and read records are excluded. The read-only library introduced schema 16; the current write-capable build uses schema 17 and defaults write grants off. Existing profiles have no implicit new asset grants; older binaries reject the upgraded database. Rollback requires matching pre-upgrade app/data backups.
+Encrypted backups include documents/tags, remap restored IDs and preserve existing content. Exact duplicates are skipped; same-name different documents import separately. Local tag colors win same-name merges. Grants and read records are excluded. The read-only library introduced schema 16; v0.4.0 uses schema 21 and defaults write grants off. Existing profiles have no implicit new asset grants; older binaries reject the upgraded database. Rollback requires matching pre-upgrade app/data backups.
 
 ## 智能体维护与写入审批（本地新功能）
 
@@ -53,9 +53,9 @@ Encrypted backups include documents/tags, remap restored IDs and preserve existi
 
 每次保存都留下加密的版本记录与维护来源（认证接入名称或本机用户），最多保留最近 50 个版本。应用内“版本历史”可查看差异并恢复；恢复生成新版本、需匹配当前版本，不覆盖后续编辑。已删除的标签不会随恢复重建。历史读取及恢复仅供已解锁桌面使用，不向 MCP 开放。待审批正文快照加密存储；终态请求仅保留幂等/结果元数据，解锁读取时清理残留正文快照。删除文档一并删除版本历史，并使相关待审批请求失效。
 
-备份仍只导出当前文档/标签，不带历史版本、写入请求或授权。此迭代将数据库升级至 schema 17，新增写权限缺省关闭；回退需要匹配的升级前数据库。文档上限仍为 128 KiB；MCP 请求体上限调整到 1 MiB 以容纳 JSON 转义。最多保留 1,000 个写入请求标识，同时待审批最多 100 个；待审请求在审批中心分页显示，已结束的请求进入操作日志。达到限额时明确拒绝新请求。
+备份仍只导出当前文档/标签，不带历史版本、写入请求或授权。v0.4.0 使用 schema 21，新增写权限缺省关闭；回退需要匹配的升级前数据库。文档上限仍为 128 KiB；MCP 请求体上限调整到 1 MiB 以容纳 JSON 转义。最多保留 1,000 个写入请求标识，同时待审批最多 100 个；待审请求在审批中心分页显示，已结束的请求进入操作日志。达到限额时明确拒绝新请求。
 
-## Agent maintenance (local development)
+## Agent maintenance
 
 Access profiles independently grant edits to selected readable documents and/or creation of new documents. Both permissions are off for existing profiles; approval is manual by default. Creation-only profiles are allowed. Newly created documents become readable/editable only by their creator access profile. Global forced approval and denial override automatic writes.
 

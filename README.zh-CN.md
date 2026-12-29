@@ -10,7 +10,7 @@
 
 HostHarbor 是一款面向个人服务器管理的桌面应用。通过 MCP，你可以给每个智能体分配独立的访问令牌，指定它能用哪些服务器、能读写哪些文档，以及哪些操作需要你确认。需要亲自核实时，打开终端就能连到同一台服务器。
 
-> **新版源码预览** · 以下截图来自当前源码，使用虚构项目和模拟数据。[v0.3.0 安装包](https://github.com/haos666/hostharbor/releases/tag/v0.3.0)尚未包含交互终端、知识模块、资产库、统一审批队列和局域网接入。想体验这些功能，请[从源码运行](#从源码运行)。
+> **[v0.4.0 更新与升级说明](docs/releases/v0.4.0.md)** · 新增交互终端、知识模块、资产库、统一审批队列和可选局域网接入。以下截图使用虚构项目和模拟数据。
 
 ## 让智能体做一次发布前检查
 
@@ -50,14 +50,14 @@ HostHarbor 是一款面向个人服务器管理的桌面应用。通过 MCP，�
 
 ## 下载 macOS 版
 
-| Mac 类型 | v0.3.0 安装包 |
+| Mac 类型 | v0.4.0 安装包 |
 | --- | --- |
-| Apple Silicon（M 系列） | [下载 arm64 DMG](https://github.com/haos666/hostharbor/releases/download/v0.3.0/HostHarbor-0.3.0-mac-arm64.dmg) |
-| Intel | [下载 x64 DMG](https://github.com/haos666/hostharbor/releases/download/v0.3.0/HostHarbor-0.3.0-mac-x64.dmg) |
+| Apple Silicon（M 系列） | [下载 arm64 DMG](https://github.com/haos666/hostharbor/releases/download/v0.4.0/HostHarbor-0.4.0-mac-arm64.dmg) |
+| Intel | [下载 x64 DMG](https://github.com/haos666/hostharbor/releases/download/v0.4.0/HostHarbor-0.4.0-mac-x64.dmg) |
 
-[发布页](https://github.com/haos666/hostharbor/releases/tag/v0.3.0)同时提供 ZIP 和 SHA-256 校验文件。安装包尚未完成 Developer ID 签名和公证，请先核对来源与校验值，保持 Gatekeeper 开启。Windows 版暂未发布。内置诊断主要面向 Linux 服务器。
+[发布页](https://github.com/haos666/hostharbor/releases/tag/v0.4.0)同时提供 ZIP 和 SHA-256 校验文件。安装包尚未完成 Developer ID 签名和公证，请先核对来源与校验值，保持 Gatekeeper 开启。Windows 版暂未发布。内置诊断主要面向 Linux 服务器。
 
-**从 v0.3.0 升级前**，请退出应用，妥善保存完整的应用数据目录副本。当前源码会将数据库从 schema 15 升至 21，回退旧版时需要与之匹配的升级前数据。[加密备份 `.hhbackup`](docs/backup.md)不含接入授权、令牌和操作历史，无法用于完整回退。升级后请重新连接 MCP 客户端以刷新工具列表。
+**从 v0.3.0 升级前**，请退出应用，妥善保存完整的应用数据目录副本。v0.4.0 会将数据库从 schema 15 升至 21，回退旧版时需要与之匹配的升级前数据。[加密备份 `.hhbackup`](docs/backup.md)不含接入授权、令牌和操作历史，无法用于完整回退。升级后请重新连接 MCP 客户端以刷新工具列表。
 
 ## 接入智能体
 
@@ -67,7 +67,7 @@ HostHarbor 是一款面向个人服务器管理的桌面应用。通过 MCP，�
 4. 开启本地 MCP 服务，将安装配置复制到支持 **Streamable HTTP** 和自定义请求头的客户端。配置包含访问令牌，请妥善保管。
 5. 先让智能体列出它能访问的服务器，核对范围后再交给它执行任务。
 
-默认仅监听本机。新版源码支持局域网接入，需要在启动服务时开启监听，并为指定接入单独授权。HTTP 会明文传输令牌和内容，仅适用于可信的私有 IPv4 网络。[查看 MCP 配置与权限说明](docs/mcp.md)
+默认仅监听本机。v0.4.0 支持局域网接入，需要在启动服务时开启监听，并为指定接入单独授权。HTTP 会明文传输令牌和内容，仅适用于可信的私有 IPv4 网络。[查看 MCP 配置与权限说明](docs/mcp.md)
 
 ## 日常服务器管理
 
@@ -99,7 +99,7 @@ npm run dev
 
 运行 `npm run check` 完成类型检查、测试和构建，再用 `npm run test:native` 验证桌面集成。在 Apple Silicon 上运行 `npm run dist:mac:arm64` 打包，Intel 上使用 `npm run dist:mac:x64`。
 
-[贡献指南](CONTRIBUTING.md) · [架构说明](docs/architecture.md) · [v0.3.0 发布说明](docs/releases/v0.3.0.md)
+[贡献指南](CONTRIBUTING.md) · [架构说明](docs/architecture.md) · [v0.4.0 发布说明](docs/releases/v0.4.0.md)
 
 ## 致谢与开源协议
 

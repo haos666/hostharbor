@@ -10,7 +10,7 @@
 
 HostHarbor is a desktop app for managing your own servers with AI agents over MCP. Give each agent a separate token, choose which servers and documents it can use, and decide which actions need your approval. You can open a terminal alongside the agent’s work and review the results in one place.
 
-> **Source preview** · The screenshots below show the current source with fictional project data. The [v0.3.0 downloads](https://github.com/haos666/hostharbor/releases/tag/v0.3.0) predate the interactive terminal, project memory, asset library, unified queue and LAN access. [Build from source](#build-from-source) to try them.
+> **[What’s new in v0.4.0](docs/releases/v0.4.0.md)** · Interactive terminals, project memory, Markdown assets, unified approvals and optional LAN access. Screenshots use fictional project data.
 
 ## A release check, from request to review
 
@@ -50,14 +50,14 @@ A document-only profile works without a server. **Agents receive the full text o
 
 ## Download for macOS
 
-| Mac | v0.3.0 installer |
+| Mac | v0.4.0 installer |
 | --- | --- |
-| Apple Silicon (M series) | [Download arm64 DMG](https://github.com/haos666/hostharbor/releases/download/v0.3.0/HostHarbor-0.3.0-mac-arm64.dmg) |
-| Intel | [Download x64 DMG](https://github.com/haos666/hostharbor/releases/download/v0.3.0/HostHarbor-0.3.0-mac-x64.dmg) |
+| Apple Silicon (M series) | [Download arm64 DMG](https://github.com/haos666/hostharbor/releases/download/v0.4.0/HostHarbor-0.4.0-mac-arm64.dmg) |
+| Intel | [Download x64 DMG](https://github.com/haos666/hostharbor/releases/download/v0.4.0/HostHarbor-0.4.0-mac-x64.dmg) |
 
-The [release page](https://github.com/haos666/hostharbor/releases/tag/v0.3.0) includes ZIP files and SHA-256 checksums. These builds lack Developer ID signing and notarization. Verify the source and checksum before opening. Keep Gatekeeper enabled. Windows packages are pending. Built-in diagnostics primarily target Linux hosts.
+The [release page](https://github.com/haos666/hostharbor/releases/tag/v0.4.0) includes ZIP files and SHA-256 checksums. These builds lack Developer ID signing and notarization. Verify the source and checksum before opening. Keep Gatekeeper enabled. Windows packages are pending. Built-in diagnostics primarily target Linux hosts.
 
-**Upgrading from v0.3.0?** Quit the app and keep a protected copy of the entire application data directory before running this source. The database migrates from schema 15 to 21. Rolling back requires the matching pre-upgrade data. A [password-encrypted `.hhbackup`](docs/backup.md) omits access grants, tokens and activity history. Reconnect MCP clients to load the updated tools.
+**Upgrading from v0.3.0?** Quit the app and keep a protected copy of the entire application data directory before opening v0.4.0. The database migrates from schema 15 to 21. Rolling back requires the matching pre-upgrade data. A [password-encrypted `.hhbackup`](docs/backup.md) omits access grants, tokens and activity history. Reconnect MCP clients to load the updated tools.
 
 ## Connect an agent
 
@@ -67,7 +67,7 @@ The [release page](https://github.com/haos666/hostharbor/releases/tag/v0.3.0) in
 4. Start the local MCP service. Copy the installation configuration into a client that supports **Streamable HTTP** and custom headers. The configuration contains a bearer token. Keep it private.
 5. Ask the agent to list its authorized servers. Check the result against the profile before requesting a command.
 
-The listener defaults to loopback. In the source preview, LAN access requires both a startup option and permission on each profile. HTTP carries tokens and content in cleartext. Use this only on a trusted private IPv4 network. [MCP setup and permissions](docs/mcp.md)
+The listener defaults to loopback. LAN access requires both a startup option and permission on each profile. HTTP carries tokens and content in cleartext. Use this only on a trusted private IPv4 network. [MCP setup and permissions](docs/mcp.md)
 
 ## More ways to work
 
@@ -99,7 +99,7 @@ npm run dev
 
 Run `npm run check` for type checking, tests and a build, then `npm run test:native` for desktop integration tests. Build locally with `npm run dist:mac:arm64` on Apple Silicon or `npm run dist:mac:x64` on Intel.
 
-[Contributing](CONTRIBUTING.md) · [Architecture](docs/architecture.md) · [v0.3.0 release notes](docs/releases/v0.3.0.md)
+[Contributing](CONTRIBUTING.md) · [Architecture](docs/architecture.md) · [v0.4.0 release notes](docs/releases/v0.4.0.md)
 
 ## Acknowledgments and license
 
