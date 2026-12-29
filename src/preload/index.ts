@@ -55,6 +55,7 @@ const api: HostHarborApi = {
   saveAiProvider: (input) => ipcRenderer.invoke('ai:save', input),
   removeAiProvider: (input) => ipcRenderer.invoke('ai:remove', input),
   listAiModels: (input) => ipcRenderer.invoke('ai:models', input),
+  queryActivity: input => ipcRenderer.invoke('activity:query', input),
   queryHistory: (input) => ipcRenderer.invoke('history:query', input),
   getOperation: (id) => ipcRenderer.invoke('history:get', id),
   getRecordingStorage: () => ipcRenderer.invoke('recordings:status'),

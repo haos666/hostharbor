@@ -130,6 +130,7 @@ async function dispatch(method: string, payload: unknown): Promise<unknown> {
     case 'saveAiProvider': return ai.save(payload)
     case 'removeAiProvider': return ai.remove(payload)
     case 'listAiModels': return ai.models(payload)
+    case 'queryActivity': return operations.activity(payload, assets, knowledge)
     case 'queryHistory': return operations.history(payload)
     case 'getOperation': return operations.get(parse(idSchema, payload))
     case 'getRecordingStorage': return operations.recordings.stats()

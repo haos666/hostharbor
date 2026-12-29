@@ -571,3 +571,10 @@ Start new feature and internationalization branches from current `origin/main`. 
 - [x] npm run check 通过 1124 项、跳过 2 项。原生语言切换三阶段通过。HOSTHARBOR_UI_ONLY=1 node scripts/i18n-native-smoke.cjs 使用合成数据检查 20 个视图 × 中英文 × 960×650 和 1240×840，覆盖横向溢出、搜索提示及模块图标对齐。
 - [ ] 下批发布同步双语布局 Issue / PR，验收包含长文本、最小窗口操作列可见性和语言切换。暂不替换本机应用。
 - [x] macOS arm64 包内资源通过同一套 80 场景检查。work/app-archives.noindex/ui-review-20261229/ 保存前后对比和逐文件验证的 ZIP。临时应用已清理，lsregister 注销返回 -10814，release 与 work 中仅保留原有运行包。
+
+### 2026-12-29 · 统一审批中心与操作日志
+
+- [x] 删除独立知识与资产折叠面板，统一队列、计数、按类型及来源筛选、日志详情。保留通知跳转、原审批与回放入口。
+- [x] npm run check 通过 1126 项、跳过 2 项。覆盖混合排序与跨页、筛选、锁定、审批后进入历史。隔离原生三阶段、知识维护、资产写入和本机私网来源回归通过。
+- [ ] 下批发布同步统一审批与日志 Issue / PR，验收覆盖跨类型分页、审批后只读、双语窄窗口和通知跳转。
+- [x] macOS arm64 包内资源通过 HOSTHARBOR_UI_ONLY=1 的 88 个场景，覆盖两种语言、两档尺寸、混合队列、标签计数与切换、类型查询及重置、日志只读详情、展开日期筛选。work/app-archives.noindex/activity-20261229/ 保留 16 张合成数据截图、逐文件校验的 ZIP 和 SHA256SUMS。临时测试包已清理，本机应用未替换。

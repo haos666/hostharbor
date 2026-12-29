@@ -175,6 +175,7 @@ else {
       'ai:probe': (p) => core.call('testAiTools', p),
       'ai:get': () => core.call('getAiSettings'), 'ai:save': (p) => core.call('saveAiProvider', p),
       'ai:remove': (p) => core.call('removeAiProvider', p), 'ai:models': (p) => core.call('listAiModels', p),
+      'activity:query': p => core.call('queryActivity', p),
       'history:query': (p) => core.call('queryHistory', p), 'history:get': (p) => core.call('getOperation', p),
       'recordings:status': () => core.call('getRecordingStorage'), 'recordings:settings': (p) => core.call('saveRecordingSettings', p),
       'recordings:clean': () => core.call('cleanRecordings'), 'recordings:clear': (p) => core.call('clearOperationOutput', p),

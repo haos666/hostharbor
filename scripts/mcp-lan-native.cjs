@@ -73,8 +73,8 @@ module.exports = async function verifyLan({ evaluate, wait, click, window, scree
     assert.equal(operation.state, 'awaiting_approval')
     for (const page of ['Approvals', 'Operation logs']) {
       await click(page, 'aside nav button')
-      await wait(`document.querySelector('.operation-query-table th:nth-child(3)')?.textContent === 'Source' &&
-        document.querySelector('.operation-query-table td:nth-child(3)')?.innerText === 'Synthetic origin'`)
+      await wait(`document.querySelector('.operation-query-table th:nth-child(4)')?.textContent === 'Source' &&
+        document.querySelector('.operation-query-table td:nth-child(4)')?.innerText === 'Synthetic origin'`)
       if (page === 'Approvals') {
         assert.equal(await evaluate(`window.hostharbor.decideOperation({id:${JSON.stringify(operation.id)},approve:false}).then(r=>r.ok)`), true)
       }

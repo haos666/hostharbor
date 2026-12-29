@@ -89,6 +89,7 @@ export interface HostHarborApi {
   saveAiProvider(input: AiProviderInput): Promise<Result<AiSettings>>
   removeAiProvider(input: { revision: number; provider: AiProtocol }): Promise<Result<AiSettings>>
   listAiModels(input: AiConnectionInput): Promise<Result<AiModelList>>
+  queryActivity(input: import('./activity').ActivityQuery): Promise<Result<import('./activity').ActivityPage>>
   queryHistory(input: HistoryQuery): Promise<Result<HistoryPage>>
   getOperation(id: string): Promise<Result<Operation>>
   getRecordingStorage(): Promise<Result<RecordingStorage>>

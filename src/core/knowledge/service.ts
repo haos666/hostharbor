@@ -1585,10 +1585,17 @@ export class KnowledgeService {
       })
       .map((p) => p.request)
   }
+  activityRequests(pending: boolean) {
+    const active = this.activeRequests()
+    return pending ? active : this.recentOutcomes()
+  }
+  private recentOutcomes() {
+    return this.db.prepare("SELECT id FROM knowledge_records WHERE kind='outcome' AND revision=1").all()
+      .map(row => this.read<Outcome>('outcome', String(row.id))!.request)
+  }
   requests() {
     const active = this.activeRequests()
-    const recent = this.db.prepare("SELECT id FROM knowledge_records WHERE kind='outcome' AND revision=1").all()
-    return [...active, ...recent.map((row) => this.read<Outcome>('outcome', String(row.id))!.request)]
+    return [...active, ...this.recentOutcomes()]
       .sort(
         (a, b) =>
           Number(b.state === 'awaiting_approval') - Number(a.state === 'awaiting_approval') ||

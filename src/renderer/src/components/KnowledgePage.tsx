@@ -1,3 +1,4 @@
+import { useWriteReview, type ReviewProps } from './useWriteReview'
 import { GrantSelection } from './GrantSelection'
 import { KnowledgeMaintenance, ReviewDetails } from './KnowledgeMaintenance'
 import { useLayoutEffect, useEffect, useRef, useState } from 'react'
@@ -8,7 +9,6 @@ import type {
   KnowledgeDocument,
   KnowledgeWorkspace,
   KnowledgeSummary,
-  KnowledgeRequest,
   KnowledgeReview,
 } from '../../../shared/knowledge'
 import type { KnowledgeCommand } from '../../../shared/knowledge-api'
@@ -1010,119 +1010,31 @@ export function KnowledgeGrants({
     </fieldset>
   )
 }
-export function KnowledgeApprovals({
-  onRefresh,
-  targetId,
-}: {
-  onRefresh: () => Promise<void>
-  targetId?: string | null
-}) {
-  const [requests, setRequests] = useState<KnowledgeRequest[]>([]),
-    [review, setReview] = useState<KnowledgeReview | null>(null),
-    [error, setError] = useState(''),
-    [busy, setBusy] = useState(false)
-  useEffect(() => {
-    let active = true,
-      pending = false
-    const load = async () => {
-      if (pending) return
-      pending = true
-      try {
-        const v = await knowledgeCall<KnowledgeRequest[]>('requests')
-        if (active) {
-          setRequests(v)
-          setReview((old) => {
-            if (!old || old.request.state !== 'awaiting_approval') return old
-            const request = v.find((r) => r.id === old.request.id)
-            if (!request) return null
-            return request.state === 'awaiting_approval' ? old : { request, before: null, after: null }
-          })
-        }
-      } catch (e) {
-        if (active) setError(e instanceof Error ? e.message : msg('assets.failed'))
-      } finally {
-        pending = false
-      }
-    }
-    void load()
-    const t = setInterval(() => void load(), 1500)
-    return () => {
-      active = false
-      clearInterval(t)
-    }
-  }, [])
-  async function open(id: string) {
-    try {
-      setReview(await knowledgeCall<KnowledgeReview>('review', { requestId: id }))
-    } catch (e) {
-      setError((e as Error).message)
-    }
-  }
-  useEffect(() => {
-    if (targetId) void open(targetId)
-  }, [targetId])
-  async function decide(approve: boolean) {
-    if (!review || busy) return
-    setBusy(true)
-    try {
-      await knowledgeCall('decide', { requestId: review.request.id, approve })
-      setReview(await knowledgeCall<KnowledgeReview>('review', { requestId: review.request.id }))
-      setRequests(await knowledgeCall<KnowledgeRequest[]>('requests'))
-      await onRefresh()
-    } catch (e) {
-      setError((e as Error).message)
-    } finally {
-      setBusy(false)
-    }
-  }
+function loadKnowledgeReview(requestId: string) {
+  return knowledgeCall<KnowledgeReview>('review', { requestId })
+}
+function submitKnowledgeReview(requestId: string, approve: boolean) {
+  return knowledgeCall('decide', { requestId, approve })
+}
+export function KnowledgeApprovals(props: ReviewProps) {
+  const { review, error, busy, decide, setError } = useWriteReview(props, loadKnowledgeReview, submitKnowledgeReview)
   return (
     <>
-      {requests.length > 0 && (
-        <details
-          className="asset-write-panel knowledge-write-panel"
-          open={requests.some((r) => r.state === 'awaiting_approval')}
-        >
-          <summary>
-            {msg('knowledge.approvals')} · {requests.filter((r) => r.state === 'awaiting_approval').length}
-          </summary>
-          <div className="asset-write-list">
-            {requests.map((r) => (
-              <div key={r.id}>
-                <span>
-                  <strong>
-                    {r.maintenance && msg('maintenance.review') + ' · '}
-                    {r.createsModule && msg('knowledge.tool.create_module.title') + ' · '}
-                    {r.moduleName && r.moduleName + ' / '}
-                    {r.path ?? r.name}
-                  </strong>
-                  <small>
-                    {msg('lan.source')} · {r.profileName} · {r.reason}
-                  </small>
-                </span>
-                <span>{msg(`assetWrite.state.${r.state}`)}</span>
-                <button className="text-button" disabled={busy} onClick={() => void open(r.id)}>
-                  {msg('assetWrite.review')}
-                </button>
-              </div>
-            ))}
-          </div>
-        </details>
-      )}
       {review && (
         <Dialog
           className="asset-document-dialog knowledge-review-dialog"
           labelledBy="knowledge-review-title"
-          onDismiss={() => setReview(null)}
+          onDismiss={props.onDismiss}
         >
           <header className="asset-document-heading">
             <h2 id="knowledge-review-title">{msg('knowledge.approvals')}</h2>
-            <button className="icon-button" onClick={() => setReview(null)} aria-label={msg('agentWorkspace.cancel')}>
+            <button className="icon-button" onClick={props.onDismiss} aria-label={msg('agentWorkspace.cancel')}>
               <X size={17} />
             </button>
           </header>
           <div className="asset-document-body">
             <strong>
-              {review.request.moduleName} /{' '}
+              {review.request.moduleName && review.request.moduleName + ' / '}
               {review.request.previousPath &&
                 review.request.previousPath !== review.request.path &&
                 review.request.previousPath + ' → '}
@@ -1135,8 +1047,7 @@ export function KnowledgeApprovals({
               <p>
                 {review.request.section.headingPath.join(' / ')} ·{' '}
                 {msg('knowledge.sectionLine', { line: review.request.section.line })} ·{' '}
-                {msg(`knowledge.${review.request.section.operation}`)} · v{review.before?.revision} → v
-                {review.after?.revision}
+                {msg(`knowledge.${review.request.section.operation}`)}{review.after && ` · v${review.before?.revision ?? 0} → v${review.after.revision}`}
               </p>
             )}
             {review.maintenance ? (
@@ -1195,7 +1106,7 @@ export function KnowledgeApprovals({
           </footer>
         </Dialog>
       )}
-      {error && <Toast message={error} error onDismiss={() => setError('')} />}
+      {error && <Toast message={error} error onDismiss={() => review ? setError('') : props.onDismiss()} />}
     </>
   )
 }

@@ -48,6 +48,7 @@ export function AgentWorkspace({ notificationTarget, onNotificationHandled, kind
   const outputElement = useRef<HTMLPreElement>(null)
   const generation = useRef(0), current = useRef(status)
   current.current = status
+  async function refreshWrites() { setOperationsRevision(n => n + 1); await onRefresh() }
   const unlocked = status?.vault === 'unlocked'
   useEffect(() => {
     const epoch = ++generation.current
@@ -170,9 +171,9 @@ export function AgentWorkspace({ notificationTarget, onNotificationHandled, kind
       <p className="agent-hint">{msg('agentWorkspace.copyTheInstallationConfigurationToYourLocalAgent')}</p>
       <ProfileList onPolicy={p=>setPolicyProfile(p)} servers={servers} revision={operationsRevision} busy={busy} copied={installationCopied} onEdit={p => { setError(null); setEditing(p) }} onCopy={p => void copyInstallation(p)} onRevoke={p => { setError(null); setRevoke(p) }} onDelete={p => { setError(null); setDeletingProfile(p) }} />
     </div> : <>
-      <KnowledgeApprovals key={'knowledge-'+status?.lockRevision} targetId={knowledgeRequestId} onRefresh={onRefresh}/>
-      <AssetWriteApprovals key={status?.lockRevision} targetId={assetRequestId} onRefresh={onRefresh}/>
-      <OperationList revision={operationsRevision} onSelect={o => { setError(null); setSelectedOperation(o); setSelected(o.id) }} />
+      {knowledgeRequestId && <KnowledgeApprovals key={knowledgeRequestId} targetId={knowledgeRequestId} onDismiss={() => setKnowledgeRequestId(null)} onRefresh={refreshWrites}/>}
+      {assetRequestId && <AssetWriteApprovals key={assetRequestId} targetId={assetRequestId} onDismiss={() => setAssetRequestId(null)} onRefresh={refreshWrites}/>}
+      <OperationList revision={operationsRevision} onWrite={(kind,id) => kind === 'knowledge' ? setKnowledgeRequestId(id) : setAssetRequestId(id)} onSelect={o => { setError(null); setSelectedOperation(o); setSelected(o.id) }} />
     </>}
     {unlocked&&policyProfile&&<Dialog className="channel-policy-dialog" labelledBy="channel-policy-title" onDismiss={()=>setPolicyProfile(null)}><header className="channel-policy-header"><h2 id="channel-policy-title">{policyProfile.name}</h2><button className="icon-button" aria-label={msg('approvalSettings.close')} onClick={()=>setPolicyProfile(null)}><X size={18}/></button></header><ApprovalSettings profileId={policyProfile.id} status={status} servers={servers.filter(s=>policyProfile.serverIds.includes(s.id))} onRefresh={onRefresh} onSetup={onSetup}/></Dialog>}
     {unlocked && creating && <ProfileEditor servers={servers} busy={busy} error={error} onClose={() => setCreating(false)} onCreate={(input) => void run(async () => { const epoch = generation.current; const result = unwrap(await api.createProfile(input)); if (epoch === generation.current) { setCreating(false); setToken(result.token); setCreatedId(result.profile.id); setCopied(false) } })} />}

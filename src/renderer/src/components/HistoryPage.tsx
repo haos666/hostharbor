@@ -1,3 +1,5 @@
+import { KnowledgeApprovals } from './KnowledgePage'
+import { AssetWriteApprovals } from './AssetWriteApprovals'
 import { TerminalRecord } from './TerminalRecord'
 import { LockedPage } from './LockedPage'
 import { PageHeader } from './PageHeader'
@@ -21,13 +23,16 @@ export const operationLabels: Record<OperationState, string> = { get awaiting_ap
 const time = (n: number) => new Date(n).toLocaleString(getLocale())
 export function HistoryPage({ status, onRefresh, onSetup }: { status: AppStatus | null; onRefresh: () => Promise<void>; onSetup: () => void }) {
   const [selected, setSelected] = useState<Operation | null>(null), [reload, setReload] = useState(0)
+  const [write, setWrite] = useState<{kind:'asset'|'knowledge';id:string} | null>(null)
+  const Review = write?.kind === 'asset' ? AssetWriteApprovals : KnowledgeApprovals
   const unlocked = status?.vault === 'unlocked'
-  useEffect(() => { setSelected(null) }, [status?.lockRevision, unlocked])
+  useEffect(() => { setSelected(null); setWrite(null) }, [status?.lockRevision, unlocked])
   if (!unlocked) return <LockedPage label={msg('historyPage.localActivityRecords')} title={msg('historyPage.operationLogs')} status={status} onRefresh={onRefresh} onSetup={onSetup}/>
   return <section className={unlocked ? 'history-workspace' : undefined}>
     <PageHeader label={msg('historyPage.localActivityRecords')} title={msg('historyPage.operationLogs')}/>
     {!unlocked ? <UnlockGate status={status} onRefresh={onRefresh} onSetup={onSetup} /> : <>
-      <OperationList key={status?.lockRevision} history revision={reload} onSelect={setSelected} />
+      <OperationList key={status?.lockRevision} history revision={reload} onSelect={setSelected} onWrite={(kind,id) => setWrite({kind,id})} />
+      {write && <Review key={write.id} targetId={write.id} onDismiss={() => setWrite(null)} onRefresh={onRefresh}/>}
       {selected && <HistoryDetail key={selected.id} operation={selected} onClose={() => setSelected(null)} onChanged={() => { setSelected(null); setReload(n => n + 1) }} />}
     </>}
   </section>

@@ -2039,3 +2039,35 @@ describe('project memory context reuse', () => {
     expect(sourceRoles([base, { ...extra, keywords: ['role:primary', 'role:supplement'] }]).size).toBe(0)
   })
 })
+
+describe('unified desktop activity', () => {
+  it('moves reviewed requests into the same searchable history without returning document bodies', () => {
+    const f = fixture()
+    f.assets.startLifecycle()
+    const writer = profile(f).profile
+    const creator = f.operations.createProfile({
+      name: 'Synthetic asset creator', serverIds: [], assetCanCreate: true, mode: 'policy', expiresAt: null,
+    }).profile
+    const doc = f.knowledge.submit(writer.id, 'save', draft(f.module.id))
+    const asset = f.assets.writeForProfile(creator.id, {
+      name: 'Synthetic changes', reason: 'Update release checklist', markdown: 'Fixture body', requestKey: randomUUID(),
+    })
+    const query = (opts = {}) => f.operations.activity({ stateGroup:'active', offset:0, pageSize:20, ...opts }, f.assets, f.knowledge)
+    expect(query().counts).toEqual({all:2,pending:2,ongoing:0})
+    expect(query({kind:'asset',search:'CHECKLIST'}).rows.map(r=>r.item.id)).toEqual([asset.id])
+    expect(query({profileId:writer.id,search:'topic.md'}).rows.map(r=>r.item.id)).toEqual([doc.id])
+    expect(query({serverId:randomUUID()}).total).toBe(0)
+    expect(query({state:'in_progress'}).total).toBe(0)
+    expect(JSON.stringify(query())).not.toContain('Fixture body')
+    f.knowledge.decide({requestId:doc.id, approve:true})
+    f.assets.decideWrite({id:asset.id,approve:false})
+    expect(query().total).toBe(0)
+    expect(query({stateGroup:'terminal'}).total).toBe(2)
+    expect(query({stateGroup:'terminal',state:'denied'}).rows.map(r=>r.kind)).toEqual(['asset'])
+    expect(query({stateGroup:'terminal',state:'succeeded'}).rows.map(r=>r.kind)).toEqual(['knowledge'])
+    expect(()=>query({since:20,until:10})).toThrow()
+    expect(()=>query({kind:'other'})).toThrow()
+    f.servers.lock()
+    expect(()=>query()).toThrow()
+  })
+})

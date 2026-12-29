@@ -1,9 +1,13 @@
+import { activityPage, activityQuery } from './activity'
+import { terminalGroup, localTarget, type Activity } from '../../shared/activity'
+import type { AssetService } from '../assets/service'
+import type { KnowledgeService } from '../knowledge/service'
 import { TerminalSession } from './terminal'
 import { terminalRequest, type TerminalFrame } from '../../shared/terminal'
 import { ServerTagsService } from '../servers/tags'
 import { TransferDeadline } from '../files/deadlines'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
-import { RecordingStore } from '../recording/storage'
+import { RecordingStore, finishedSql } from '../recording/storage'
 import { PolicyService, evaluatePolicy, type PolicyChange } from '../policy/service'
 import { SecretFilter } from './redaction'
 import { StringDecoder } from 'node:string_decoder'
@@ -28,7 +32,6 @@ import type { QueryScope } from '../policy/query-args'
 import { parseQueryShell, QuerySyntaxError } from '../policy/query-shell'
 export { commandSchema } from '../../shared/mcp-tools'
 const profileSchema = z.object({ allowLan: z.boolean().default(false), moduleIds:z.array(idSchema).max(100).default([]),moduleWriteIds:z.array(idSchema).max(100).default([]),moduleCanCreate:z.boolean().default(false),knowledgeWriteRequiresApproval:z.boolean().default(true), name: z.string().trim().min(1).max(100), serverIds: z.array(idSchema).max(100),assetIds:z.array(idSchema).max(1000).default([]),assetWriteIds:z.array(idSchema).max(1000).default([]),assetCanCreate:z.boolean().default(false),assetWriteRequiresApproval:z.boolean().default(true), mode: z.enum(['policy', 'confirm-each', 'time-limited']), expiresAt: z.number().int().safe().nullable() }).strict().refine(p => (p.serverIds.length>0||p.assetIds.length>0||p.assetCanCreate||p.moduleCanCreate||p.moduleIds.length>0)&&p.moduleWriteIds.every(id=>p.moduleIds.includes(id))&&p.assetWriteIds.every(id=>p.assetIds.includes(id))&&(p.expiresAt !== null || p.mode !== 'time-limited'))
-const terminalGroup = '66cf54b5-025c-4f7f-96e6-95393b80b433'
 const terminal = new Set<OperationState>(terminalOperationStates)
 type Row = { id: string; profileId: string; requestKey: string; state: OperationState; detail: Uint8Array; result: Uint8Array | null; createdAt: number; updatedAt: number; intentAt: number | null; errorCode: ErrorCode | null; outputBytes: number; replayClearedAt: number | null; replayClearReason: string | null; decidedAt: number | null; humanDecision: string | null }
 type Detail = Pick<Operation, 'desktopTerminal' | 'input' | 'snapshot' | 'profileName' | 'serverName' | 'target' | 'dependencies' | 'routeServers' | 'decision'> & Pick<Operation, 'context' | 'profileRevision' | 'transfer'>
@@ -358,7 +361,7 @@ export class OperationService {
         Number(this.db.prepare('SELECT COUNT(*) AS count FROM operations').get()!.count) >= 10000) throw new AppError('OPERATION_LIMIT')
     const local = request.action === 'local'
     // Reserved audit identity only. No server or access profile is registered.
-    const serverId = local ? '00000000-0000-4000-8000-000000000000' : request.serverId
+    const serverId = local ? localTarget : request.serverId
     const snapshot = local ? {
       snapshot: 'desktop-local', dependencies: [], routeServers: [],
       target: { id: serverId, name: 'Local', host: '', port: 0, username: '', credentialId: null,
@@ -717,6 +720,29 @@ export class OperationService {
     else if (operation.state !== 'awaiting_approval' && !hasMore && guidance.nextAction !== 'inspect' && guidance.nextAction !== 'stop') guidance = { ...guidance, nextAction: 'poll', pollAfterMs: 2000, resume: { tool: 'get_operation', arguments: { id } }, message: '当前没有更多已保存的输出，但本地采集尚未结束。按 pollAfterMs 查询原操作状态，之后从 nextCursor 续读；不要连续空页轮询或重新执行命令。' }
     return { chunks, nextCursor, hasMore, outputComplete, outputAvailability: cleared ? 'cleared' : 'retained', state: operation.state, replayClearedAt: operation.replayClearedAt, agentGuidance: guidance }
   }
+  private historyOptions(views: Operation[]) {
+    return {
+      servers: [...new Map([...views.map(o => ({ id: o.serverId, name: o.serverName })), ...this.servers.listServers().map(s => ({ id: s.id, name: s.name }))].map(s => [s.id, s])).values()],
+      profiles: [...new Map([...views.map(o => ({ id: o.profileId, name: o.profileName })), ...this.listProfiles(true).map(p => ({ id: p.id, name: p.name }))].map(p => [p.id, p])).values()],
+    }
+  }
+
+  activity(raw: unknown, assets: AssetService, knowledge: KnowledgeService) {
+    this.servers.assertUnlocked()
+    const q = activityQuery(raw)
+    this.expirePending()
+    this.recordings.maintain()
+    const active = q.stateGroup === 'active'
+    const sql = `SELECT * FROM operations WHERE state ${active ? 'NOT IN' : 'IN'} ${finishedSql} ORDER BY createdAt DESC,id DESC`
+    const views = (this.db.prepare(sql).all() as Row[]).map(r => this.view(r))
+    const rows: Activity[] = views.map(item => ({
+      kind: item.desktopTerminal ? 'terminal' : item.transfer ? 'file' : 'command', item
+    }))
+    for (const item of assets.activityWrites(active)) rows.push({ kind: 'asset', item })
+    for (const item of knowledge.activityRequests(active)) rows.push({ kind: 'knowledge', item })
+    return activityPage(rows, q, this.historyOptions(views))
+  }
+
   history(raw: unknown) {
     this.servers.assertUnlocked(); this.expirePending(); this.recordings.maintain()
     const input = parse(z.object({ kind: z.literal('file-transfer').optional(), transferDirection: z.enum(['upload', 'download']).optional(), serverId: idSchema.optional(), profileId: idSchema.optional(), state: z.enum(['awaiting_approval','queued','connecting','dispatching','running','succeeded','failed','denied','interrupted','unknown','expired']).optional(), stateGroup: z.enum(['active', 'terminal']).optional(), since: z.number().int().nonnegative().optional(), until: z.number().int().nonnegative().optional(), search: z.string().max(200).optional(), offset: z.number().int().min(0).max(10000).default(0), pageSize: z.union([z.literal(20), z.literal(50), z.literal(100)]).default(50), includeOptions: z.boolean().optional() }).strict().refine(q => q.since === undefined || q.until === undefined || q.since <= q.until), raw)
@@ -724,10 +750,7 @@ export class OperationService {
     const rowMatches = (r: Pick<Row, 'profileId' | 'state' | 'createdAt'>) => (!input.profileId || r.profileId === input.profileId) && (!input.state || r.state === input.state) && (!input.stateGroup || (input.stateGroup === 'terminal' ? terminal.has(r.state) : !terminal.has(r.state))) && (input.since === undefined || r.createdAt >= input.since) && (input.until === undefined || r.createdAt <= input.until)
     const views = (input.includeOptions ? rows : rows.filter(rowMatches)).map(r => this.view(r))
     const matching = views.filter(o => (!input.kind || !!o.transfer && ['upload', 'download'].includes(o.transfer.request.direction)) && (!input.transferDirection || o.transfer?.request.direction === input.transferDirection) && (!input.includeOptions || rowMatches(o)) && (!input.serverId || o.serverId === input.serverId) && (!input.search || `${o.input.command} ${o.serverName} ${o.profileName}`.toLocaleLowerCase().includes(input.search.toLocaleLowerCase())))
-    const options = input.includeOptions ? {
-      servers: [...new Map([...views.map(o => ({ id: o.serverId, name: o.serverName })), ...this.servers.listServers().map(s => ({ id: s.id, name: s.name }))].map(s => [s.id, s])).values()],
-      profiles: [...new Map([...views.map(o => ({ id: o.profileId, name: o.profileName })), ...this.listProfiles(true).map(p => ({ id: p.id, name: p.name }))].map(p => [p.id, p])).values()],
-    } : undefined
+    const options = input.includeOptions ? this.historyOptions(views) : undefined
     return { operations: matching.slice(input.offset, input.offset + input.pageSize), total: matching.length, offset: input.offset, pageSize: input.pageSize, ...(options ? { options } : {}) }
   }
 
