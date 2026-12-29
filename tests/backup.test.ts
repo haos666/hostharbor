@@ -239,3 +239,17 @@ describe('desktop file selection boundary',()=>{
   locked=true;await expect(bridge.export('p')).rejects.toMatchObject({code:'VAULT_LOCKED'})
  })
 })
+it('reads a large chunked backup, rejecting missing, repeated or reordered chunks and honoring cancellation',async()=>{
+ const bytes=Buffer.alloc(32*1024*1024+1,42)
+ const encoded=await encryptBackup(bytes,'example')
+ expect(encoded[8]).toBe(2)
+ expect((await decryptBackup(encoded,'example')).equals(bytes)).toBe(true)
+ await expect(decryptBackup(encoded.subarray(0,-1),'example')).rejects.toMatchObject({code:'BACKUP_INVALID'})
+ const n=1024*1024+29
+ const first=Buffer.from(encoded.subarray(29,29+n))
+ encoded.copy(encoded,29,29+n,29+2*n)
+ await expect(decryptBackup(encoded,'example')).rejects.toMatchObject({code:'BACKUP_INVALID'})
+ first.copy(encoded,29+n)
+ await expect(decryptBackup(encoded,'example')).rejects.toMatchObject({code:'BACKUP_INVALID'})
+ await expect(encryptBackup(bytes,'example',()=>{throw Error('cancelled')})).rejects.toThrow('cancelled')
+},20000)

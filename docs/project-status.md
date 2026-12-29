@@ -178,3 +178,105 @@ Tracking: [#5](https://github.com/haos666/hostharbor/issues/5), including the pe
 [PR #6](https://github.com/haos666/hostharbor/pull/6) merged to public main at f463cd78e18711761e1ecdb016be8a996bccb4c8; version tag v0.3.0 targets that merge. [CI run](https://github.com/haos666/hostharbor/actions/runs/44703013580) passed both macOS arm64/x64 jobs: checks, native protection/Core/synthetic SSH/SFTP/MCP, DMG/ZIP packaging, architecture verification and checksums. Downloaded all four installer files and verified them against the CI SHA-256 manifests before uploading; no expanded app copies were created. [v0.3.0 release](https://github.com/haos666/hostharbor/releases/tag/v0.3.0) provides six assets: arm64/x64 DMG, ZIP and checksum manifests. English/Chinese README download links and release notes now match the published files. Old PR #4 is closed as superseded; #3/#5 track the completed batch. Windows distribution remains deferred; binaries are unsigned/non-notarized.
 
 This final follow-up changes documentation only; runtime code and dependencies match the tested release candidate. No extra Actions runs or local application restart are required for these documentation changes.
+
+## 2026-11-20 · Markdown 资产库（本地迭代）
+
+已实现服务器下方独立资产库、名称/彩色标签/Markdown 的维护与安全预览、元数据搜索和分类分页。接入新增独立文档授权，旧接入默认无权限，支持仅文档接入。两个 MCP 工具 list_assets/get_asset 分别返回元数据和按版本分页的原文；编辑与授权区明确提示敏感信息输出。Core 加密名称/正文/标签，读取记录仅含元数据；备份可选择恢复文档及标签，不带授权或读取记录。数据库 schema16；回退需对应升级前数据。使用说明见 [asset-library.md](asset-library.md)。
+
+验证和本机安装结果在 execution-plan.md 本轮条目记录。GitHub Issue/PR 随下次发布批次统一维护，本轮不推送，不改变公开发布版本。
+
+资产库列表 UI 本地修正：复用服务器页现有页头按钮、标签筛选与搜索容器样式，统一紧凑控件/表格字号和间距。原生验收增加与服务器控件尺寸的直接比较及列表截图；最终结果见 execution-plan.md。
+
+资产编辑标签已改为紧凑原生下拉，已选标签横向显示且可单独移除；标签管理入口及多标签分类保持不变。本机验证与安装结果见 execution-plan.md。
+
+## 2026-11-20 · 智能体维护资产（本地迭代）
+
+已实现 save_asset 新建/修改与原请求状态查询；接入独立配置文档修改、新建及每次审批/自动写入。审批中心新增资产写入差异审阅，全局强制审批和拒绝生效，通知计数与导航已接入。请求意图、版本和授权绑定，变化/到期/锁定/重启作废；文档、创建者权限、历史和成功状态原子提交。终态记录仅保留元数据，历史正文加密且桌面专用，最近50版可恢复为新版本。数据库升级 schema17；旧权限默认关闭，不向 MCP 开放删除或历史正文。备份继续仅导出当前内容。
+
+完整流程、界面与存储验收结果及本机安装记录见 execution-plan.md。GitHub Issue/PR 随发布批次统一维护，本轮不推送。使用说明见 asset-library.md。
+
+## 2026-11-30 · 服务器分页与字形裁切
+
+服务器列表新增10/20/50台分页，搜索/标签筛选复位、删除末页回退及轮询保留页码已验证。名称按钮取消圆角裁切并增加字形内边距，java等首字母和下伸笔画完整显示。1005项检查及23台合成服务器的中英文/大小窗口原生验收通过；本机应用已更新启动，回滚ZIP已校验，未推送GitHub。
+
+## 2026-12-09 · macOS 局域网连接（本地修复）
+
+修正打包产物仅保留 Electron 链接器签名、未绑定应用资源的问题：显式 ad hoc 签署主应用与嵌套辅助进程，补充局域网用途声明。旧包经 Launch Services 启动的无认证 TCP 探针报 EHOSTUNREACH；正式候选包同一探针收到 SSH banner。1005 项检查与原生合成验收通过，候选包深度严格签名校验通过。真实 Core 登录及 Intel 本轮修复验收待验证；Developer ID 签名/公证仍待证书。本机安装与回滚记录见 execution-plan.md；未推送 GitHub。
+
+## 2026-12-20 · AI 维护知识模块（本地功能分支）
+
+已实现独立知识模块、入口与动态目录、关键词搜索、8个完整MCP查阅/维护工具、独立模块权限、完整读取凭据、差异审批、幂等/版本冲突、AI目录整理及归档恢复、历史和加密备份。桌面复用现有紧凑模板，知识专用接入可用；模块授权不扩大资产或服务器权限。schema18，旧接入默认无知识权限。28项新增验收及全项目1033项检查通过，原生Core和真实界面/MCP闭环、既有三阶段UI回归通过。本机应用已更新重启，ASAR/签名/schema18完整性复核通过，升级前数据库与旧包归档已校验，临时展开包已清理；安装/回滚记录见execution-plan.md；未推送GitHub。[使用与限制](knowledge-modules.md)。
+
+## 2026-12-20 · 知识模块二次验收
+
+本地修复了组合提示误匹配、仅更新正文导致的元数据丢失、审批路径漂移及容量竞争、撤销读取再勾选时维护权限回弹、跨页面草稿丢失、外部更新未提示等问题。补充了知识工具分组及中英文说明。全项目 44 个测试文件共 1041 项通过，含 36 项知识测试。两个独立 SDK 客户端覆盖 8 个工具，macOS 原生及三阶段界面回归通过。修复版已归档为 arm64 测试 ZIP，未替换正在使用的应用，未推送 GitHub。当前原生验收使用隔离的合成数据，不包含真实项目长期使用效果。
+
+### 2026-12-20 · 复测版已在本机生效
+
+按后续要求完成 macOS arm64 本地替换与重启。应用签名、ASAR、数据库完整性和进程状态复核通过。旧应用和数据库快照已归档，仍使用 schema18。
+
+### 2026-12-20 · 知识模块删除
+
+桌面端支持确认删除使用中及已归档的知识模块，保留独立资产。新增并发变更检查、授权清理和事务回滚测试。1044 项测试及原生知识模块专项通过，已更新本机 arm64 应用并验证启动。实际删除测试使用隔离数据。
+
+### 2026-12-20 · 智能体创建项目记忆
+
+本地开发版新增第 9 个知识工具 create_module。接入编辑页单独控制新建权限，升级至 schema19 的旧接入默认关闭。新建、入口和创建接入的读写授权一起提交，保留桌面审批和全局控制。已通过 1048 项测试、macOS 原生内核及知识专项，本机 arm64 应用已替换。通过同一认证 MCP 接入完成项目记忆初始化及逐篇回读。旧客户端需重连以刷新工具列表。尚未发布到 GitHub。
+
+### 2026-12-20 · 知识模块列表与双栏阅读
+
+首页采用资产列表模板，搜索、状态筛选及每页 20 个模块。打开项目后显示标题目录树与阅读区。支持调整宽度、折叠多层目录、文件名自然排序、归档菜单、返回时恢复阅读位置。阅读位置仅保留当前解锁会话中的文档 ID 和滚动偏移。未修改存储结构、MCP 合约或接入授权。已在本机 arm64 安装并重启。
+
+### 2026-12-21 · 复制接入任务
+
+知识模块列表提供通用中英文任务卡，空列表可用，移除阅读页旧入口。任务卡指导智能体查重、初始化项目记忆并将持续维护区块合并到当前项目指令。按钮只复制文本，不自动运行任务或调整权限。详见[接入流程](knowledge-modules.md)。本机 arm64 已替换重启。目标智能体对实际项目指令的执行效果仍需在接入时核对。
+
+### 2026-12-23 · 知识模块检索与局部维护研究
+
+已整理 [Basic Memory 与 QMD 源码研究及原生复刻方案](research/knowledge-engine/README.md)。当前仍使用 schema19 与原有 9 个知识工具。章节编辑、混合召回、关系和模型均处于方案阶段。本轮仅以合成数据验证中文分词与内存向量扫描，尚未做模型或应用端到端验证。
+
+[阶段 0 存储升级](research/knowledge-engine/storage-upgrade.md)已列入开发计划。100 个模块、1 万篇正文与 10 万个切片均为后续压测目标。现有容量限制、备份格式和应用行为保持不变，迁移、恢复及规模测试均待实施。
+
+### 2026-12-23 · 知识模块 2.0 首批本地实现
+
+开发工作树更新至 schema20。原 9 个知识工具保留，新增 recall_memory、get_module_section、edit_module_document。桌面可查看用量、检索正文和跳转命中行。加密备份沿用 v1，文件上限由 32 MiB 提至 64 MiB。仅以隔离合成数据验证，未替换安装包，未迁移用户库。
+
+npm run check 通过 45 个测试文件共 1,062 项。macOS arm64 的 test:native 与知识专项 test:i18n-native 通过。原生通知测试报告系统通知未显示，未验证签名应用的通知可见性。独立容量实验与未完成项见[开发清单](research/knowledge-engine/development-checklist.md)。主库仍限制 2,000 项和 128 MiB，未发布。
+
+### 2026-12-28 · 知识检索本机验收版
+
+本机 arm64 已安装并重启，schema20 升级与完整性校验通过。已交付分范围的 Worker 检索、可选 Apple Natural Language 离线向量、模块内事实与引用、章节审批定位、容量与备份升级。默认关键词，设置中可切换模型。新建引用和事实写法见[知识模块指南](knowledge-modules.md#本地检索设置与引用)。v0.3.0 下载仍为既有版本。
+
+完整检查 1,068 项通过，容量专项两项通过，隔离 Electron、MCP SDK、签名包迁移与回退演练通过。中文合成改写前五命中率从 30% 提至 72.5%，暂未达到默认启用及实验深度重排的门槛。Intel 转译只验证辅助程序，完整硬件与系统通知仍有待验收。见[测试记录](research/knowledge-engine/development-checklist.md#第二轮本机验收--2026-12-28)。
+
+### 2026-12-28 · 项目记忆检索与工具刷新
+
+开发分支支持按文档合并命中、附加章节跳转、中文问句排序和弱相关过滤。MCP 增加工具目录提示与可选变更通知。实测 54 道项目问题，默认模式首位目标文档从 39 篇次提升至 45 篇次，前五命中从 51 提升至 54。20 道无关问题中仍有 1 道误命中。见[评估范围](research/knowledge-engine/development-checklist.md#项目记忆实测与检索优化)。已验证新版隔离进程与 macOS 原生界面，当前运行包仍为上一版。
+
+### 2026-12-28 · 检索优化版已安装
+
+本机 arm64 应用已原位更新并重启，数据库和文档版本核对通过。已安装的 MCP 服务通过 SDK 工具刷新及 8 道项目检索回归。未发布 GitHub。回滚位置见[执行记录](execution-plan.md#2026-12-28--检索优化版本机替换)。
+
+### 2026-12-29 · 默认词向量检索（仅开发分支）
+
+「增强语义检索」默认开启，原有关键词偏好保留，旧句向量偏好按词向量读取。未修改本机安装包、实际配置或项目库。隔离桌面验证默认 MCP 自动检索、关闭后降级、重新开启及索引重建通过。同一批合成题中中文改写前五命中从 16/40 升至 30/40，仍低于 34/40 的目标。下一步优先验证跨项目检索质量和多接入排队，见[复刻方案复核](research/knowledge-engine/development-checklist.md#review-word-default)。
+
+### 2026-12-29 · 知识检索、缓存与调度（开发分支）
+
+完成技术词与正文证据排序、最多四范围内存缓存、按模块失效、增量词向量复用和双 Worker 轮转调度。系统设置显示缓存、运行与排队数量。固定中文改写题前五命中 39/40，新增两个合成项目留出题首条证据命中 23/24。macOS arm64 开发环境隔离回归通过，未替换本机安装包。详见[验收记录](research/knowledge-engine/development-checklist.md#search-cache-scheduling)。
+
+### 2026-12-29 · 深度检索与 Token 对照（开发分支）
+
+知识检索已支持自动精简与显式深度模式，共用本地索引、授权与版本校验。120 道合成 MCP 题新自动和深度均返回所需证据。实时本地模型 32 题两组均完成 31 道，旧自动完成 25 道。只比较共同成功任务，新自动比旧自动总用量少 18.96%，其中读取少 30.83%。全流程降幅仍低于 20% 目标。主文档和补充意见同时命中时仍可能多答。未替换本地应用或修改实际知识库。见[验收数据与局限](research/knowledge-engine/k17-acceptance.md)。
+
+### 2026-12-29 · 知识目录复用与局部维护（开发分支）
+
+目录支持按页校验，检索可区分主文档和补充来源，成功修改章节后可直接按新版定位回读。自动和深度均覆盖 120/120 道合成 MCP 题，最终实时读写均由 31/32 提高至 32/32。与上轮共同完成的 31 题相比，自动模型用量降低 21.19%，深度降低 21.25%。其中四道章节维护题分别降低 37.54% 和 37.93%。调用端需使用新参数。数据只代表本地受控样本，未替换安装包。见[测试范围与结果](research/knowledge-engine/k17-context.md)。
+
+### 2026-12-29 · K17 本机安装与 MCP 回归
+
+本机 macOS arm64 已更新并启动。原接入在 HostHarbor 项目记忆上完成 11 题对照，临时开启词向量后自动和深度模式均命中 8 道单主题首位和两道双主题的目标文档，未知标识返回空。共维护 8 处内容并回读通过。恢复本机原先关闭增强检索的设置后，细化恢复手册的章节标题和核对步骤，最终关键词回归同样通过 11 题。详情及回滚位置见[执行记录](execution-plan.md#2026-12-29--k17-本机替换与项目记忆验收)。本次未公开发布。
+
+### 2026-12-29 · 本地开发批次回归
+
+待提交快照通过类型检查、1,094 项常规测试和构建。容量、MCP SDK、macOS arm64 原生界面与权限、跨版本迁移及快照恢复专项通过。开发环境系统通知投递返回 failed，弹窗可见性仍待验收。详见[回归记录](execution-plan.md#2026-12-29--本地提交前回归)。版本保持 0.3.0，GitHub 交付留待发布批次。

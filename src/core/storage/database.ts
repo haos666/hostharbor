@@ -1,3 +1,4 @@
+import { migrateKnowledgeStorage } from '../knowledge/storage'
 import { DatabaseSync } from 'node:sqlite'
 import { chmodSync, mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
@@ -13,7 +14,7 @@ export class Store {
       this.db = new DatabaseSync(path)
       this.db.exec('PRAGMA foreign_keys=ON; PRAGMA journal_mode=DELETE; PRAGMA synchronous=FULL; PRAGMA secure_delete=ON;')
       const version = (this.db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version
-      if (version > 15) throw new AppError('STORAGE_FAILED')
+      if (version > 20) throw new AppError('STORAGE_FAILED')
       if (version === 0) this.db.exec(`
         BEGIN IMMEDIATE;
         CREATE TABLE metadata (key TEXT PRIMARY KEY, value BLOB NOT NULL);
@@ -125,6 +126,45 @@ export class Store {
       `)
       // Older binaries must not silently ignore channel-specific restrictions.
       if(version<15)this.db.exec('PRAGMA user_version=15')
+      if(version<16){
+        this.db.exec('BEGIN IMMEDIATE')
+        try {
+          if(!this.db.prepare('PRAGMA table_info(profiles)').all().some(column=>column.name==='assetIds'))this.db.exec("ALTER TABLE profiles ADD COLUMN assetIds TEXT NOT NULL DEFAULT '[]'")
+          this.db.exec(`CREATE TABLE IF NOT EXISTS asset_documents (id TEXT PRIMARY KEY, revision INTEGER NOT NULL, createdAt INTEGER NOT NULL, updatedAt INTEGER NOT NULL, metadata BLOB NOT NULL, body BLOB NOT NULL);
+            CREATE TABLE IF NOT EXISTS asset_read_events (id TEXT PRIMARY KEY, assetId TEXT NOT NULL REFERENCES asset_documents(id) ON DELETE CASCADE, profileId TEXT NOT NULL, createdAt INTEGER NOT NULL, detail BLOB NOT NULL);
+            CREATE INDEX IF NOT EXISTS asset_reads_by_document ON asset_read_events(assetId,createdAt DESC,id);
+            PRAGMA user_version=16; COMMIT;`)
+        }catch(error){this.db.exec('ROLLBACK');throw error}
+      }
+      if(version<17){
+        this.db.exec('BEGIN IMMEDIATE')
+        try{
+          const columns=this.db.prepare('PRAGMA table_info(profiles)').all().map(c=>c.name)
+          if(!columns.includes('assetWriteIds'))this.db.exec("ALTER TABLE profiles ADD COLUMN assetWriteIds TEXT NOT NULL DEFAULT '[]'")
+          if(!columns.includes('assetCanCreate'))this.db.exec('ALTER TABLE profiles ADD COLUMN assetCanCreate INTEGER NOT NULL DEFAULT 0')
+          if(!columns.includes('assetWriteRequiresApproval'))this.db.exec('ALTER TABLE profiles ADD COLUMN assetWriteRequiresApproval INTEGER NOT NULL DEFAULT 1')
+          this.db.exec(`CREATE TABLE IF NOT EXISTS asset_versions(assetId TEXT NOT NULL REFERENCES asset_documents(id) ON DELETE CASCADE,revision INTEGER NOT NULL,detail BLOB NOT NULL,PRIMARY KEY(assetId,revision));
+            CREATE TABLE IF NOT EXISTS asset_writes(id TEXT PRIMARY KEY,profileId TEXT NOT NULL,requestKeyHash TEXT NOT NULL,state TEXT NOT NULL,createdAt INTEGER NOT NULL,expiresAt INTEGER NOT NULL,detail BLOB NOT NULL,UNIQUE(profileId,requestKeyHash));
+            PRAGMA user_version=17;COMMIT;`)
+        }catch(error){this.db.exec('ROLLBACK');throw error}
+      }
+      if(version<18){
+        const columns=this.db.prepare('PRAGMA table_info(profiles)').all().map(row=>String(row.name))
+        this.db.exec(`BEGIN IMMEDIATE;
+          ${columns.includes('moduleIds')?'':"ALTER TABLE profiles ADD COLUMN moduleIds TEXT NOT NULL DEFAULT '[]';"}
+          ${columns.includes('moduleWriteIds')?'':"ALTER TABLE profiles ADD COLUMN moduleWriteIds TEXT NOT NULL DEFAULT '[]';"}
+          ${columns.includes('knowledgeWriteRequiresApproval')?'':"ALTER TABLE profiles ADD COLUMN knowledgeWriteRequiresApproval INTEGER NOT NULL DEFAULT 1;"}
+          CREATE TABLE IF NOT EXISTS knowledge_records(id TEXT NOT NULL,kind TEXT NOT NULL,moduleId TEXT NOT NULL,revision INTEGER NOT NULL,detail BLOB NOT NULL,PRIMARY KEY(kind,id));
+          CREATE INDEX IF NOT EXISTS knowledge_module ON knowledge_records(moduleId,kind);
+          PRAGMA user_version=18;COMMIT;`)
+      }
+      if(version<19){
+        const columns=this.db.prepare('PRAGMA table_info(profiles)').all().map(row=>String(row.name))
+        this.db.exec(`BEGIN IMMEDIATE;
+          ${columns.includes('moduleCanCreate')?'':"ALTER TABLE profiles ADD COLUMN moduleCanCreate INTEGER NOT NULL DEFAULT 0;"}
+          PRAGMA user_version=19;COMMIT;`)
+      }
+      if (version < 20) migrateKnowledgeStorage(this.db)
       if (path !== ':memory:' && process.platform !== 'win32') chmodSync(path, 0o600)
     } catch (error) { throw error instanceof AppError ? error : new AppError('STORAGE_FAILED') }
   }

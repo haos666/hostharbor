@@ -25,7 +25,7 @@ import { approvalLifetimeMs } from '../../shared/approval-timing'
 import type { QueryScope } from '../policy/query-args'
 import { parseQueryShell, QuerySyntaxError } from '../policy/query-shell'
 export { commandSchema } from '../../shared/mcp-tools'
-const profileSchema = z.object({ name: z.string().trim().min(1).max(100), serverIds: z.array(idSchema).min(1).max(100), mode: z.enum(['policy', 'confirm-each', 'time-limited']), expiresAt: z.number().int().safe().nullable() }).strict().refine(p => p.expiresAt !== null || p.mode !== 'time-limited')
+const profileSchema = z.object({ moduleIds:z.array(idSchema).max(100).default([]),moduleWriteIds:z.array(idSchema).max(100).default([]),moduleCanCreate:z.boolean().default(false),knowledgeWriteRequiresApproval:z.boolean().default(true), name: z.string().trim().min(1).max(100), serverIds: z.array(idSchema).max(100),assetIds:z.array(idSchema).max(1000).default([]),assetWriteIds:z.array(idSchema).max(1000).default([]),assetCanCreate:z.boolean().default(false),assetWriteRequiresApproval:z.boolean().default(true), mode: z.enum(['policy', 'confirm-each', 'time-limited']), expiresAt: z.number().int().safe().nullable() }).strict().refine(p => (p.serverIds.length>0||p.assetIds.length>0||p.assetCanCreate||p.moduleCanCreate||p.moduleIds.length>0)&&p.moduleWriteIds.every(id=>p.moduleIds.includes(id))&&p.assetWriteIds.every(id=>p.assetIds.includes(id))&&(p.expiresAt !== null || p.mode !== 'time-limited'))
 const terminal = new Set<OperationState>(terminalOperationStates)
 type Row = { id: string; profileId: string; requestKey: string; state: OperationState; detail: Uint8Array; result: Uint8Array | null; createdAt: number; updatedAt: number; intentAt: number | null; errorCode: ErrorCode | null; outputBytes: number; replayClearedAt: number | null; replayClearReason: string | null; decidedAt: number | null; humanDecision: string | null }
 type Detail = Pick<Operation, 'input' | 'snapshot' | 'profileName' | 'serverName' | 'target' | 'dependencies' | 'routeServers' | 'decision'> & Pick<Operation, 'context' | 'profileRevision' | 'transfer'>
@@ -106,7 +106,7 @@ export class OperationService {
   }
   listProfiles(includeDesktop = false): AccessProfile[] {
     this.servers.assertUnlocked()
-    return this.db.prepare('SELECT id,name,serverIds,mode,expiresAt,revokedAt,deletedAt,createdAt,revision,(tokenSecret IS NOT NULL) AS hasSavedToken FROM profiles WHERE deletedAt IS NULL ORDER BY createdAt DESC,id').all().filter(row => includeDesktop || this.db.prepare('SELECT source FROM profiles WHERE id=?').get(row.id as string)?.source === 'mcp').map((row) => ({ ...row, approvalSource:this.policy.hasOverride(String(row.id))?'channel':'default', hasSavedToken: !!row.hasSavedToken, serverIds: JSON.parse(row.serverIds as string), revokedAt: row.revokedAt ?? undefined, deletedAt: row.deletedAt ?? undefined })) as unknown as AccessProfile[]
+    return this.db.prepare('SELECT id,name,serverIds,moduleIds,moduleWriteIds,moduleCanCreate,knowledgeWriteRequiresApproval,assetIds,assetWriteIds,assetCanCreate,assetWriteRequiresApproval,mode,expiresAt,revokedAt,deletedAt,createdAt,revision,(tokenSecret IS NOT NULL) AS hasSavedToken FROM profiles WHERE deletedAt IS NULL ORDER BY createdAt DESC,id').all().filter(row => includeDesktop || this.db.prepare('SELECT source FROM profiles WHERE id=?').get(row.id as string)?.source === 'mcp').map((row) => ({ ...row, approvalSource:this.policy.hasOverride(String(row.id))?'channel':'default', hasSavedToken: !!row.hasSavedToken, serverIds: JSON.parse(row.serverIds as string),moduleIds:JSON.parse(row.moduleIds as string),moduleWriteIds:JSON.parse(row.moduleWriteIds as string),moduleCanCreate:row.moduleCanCreate===1,knowledgeWriteRequiresApproval:!!row.knowledgeWriteRequiresApproval, assetIds:JSON.parse(row.assetIds as string),assetWriteIds:JSON.parse(row.assetWriteIds as string),assetCanCreate:!!row.assetCanCreate,assetWriteRequiresApproval:!!row.assetWriteRequiresApproval, revokedAt: row.revokedAt ?? undefined, deletedAt: row.deletedAt ?? undefined })) as unknown as AccessProfile[]
   }
   queryProfiles(raw: unknown): ProfilePage {
     this.servers.assertUnlocked()
@@ -116,8 +116,8 @@ export class OperationService {
     const where = `p.source='mcp' AND (${state}) AND (instr(lower(p.name),?)>0 OR EXISTS (SELECT 1 FROM json_each(p.serverIds) j JOIN servers s ON s.id=j.value WHERE instr(lower(s.name),?)>0 OR instr(lower(s.host),?)>0))`
     const total = Number(this.db.prepare(`SELECT count(*) AS n FROM profiles p WHERE ${where}`).get(query, query, query)!.n)
     const offset = Math.min(input.offset, Math.max(0, Math.ceil(total / input.pageSize) - 1) * input.pageSize)
-    const rows = this.db.prepare(`SELECT p.id,p.name,p.serverIds,p.mode,p.expiresAt,p.revokedAt,p.deletedAt,p.createdAt,p.revision,(p.tokenSecret IS NOT NULL) AS hasSavedToken FROM profiles p WHERE ${where} ORDER BY p.createdAt DESC,p.id LIMIT ? OFFSET ?`).all(query, query, query, input.pageSize, offset)
-    return { profiles: rows.map(row => ({ ...row, approvalSource:this.policy.hasOverride(String(row.id))?'channel':'default', serverIds: JSON.parse(row.serverIds as string), hasSavedToken: !!row.hasSavedToken, revokedAt: row.revokedAt ?? undefined, deletedAt: row.deletedAt ?? undefined })) as unknown as AccessProfile[], total, offset, pageSize: input.pageSize }
+    const rows = this.db.prepare(`SELECT p.id,p.name,p.serverIds,p.moduleIds,p.moduleWriteIds,p.moduleCanCreate,p.knowledgeWriteRequiresApproval,p.assetIds,p.assetWriteIds,p.assetCanCreate,p.assetWriteRequiresApproval,p.mode,p.expiresAt,p.revokedAt,p.deletedAt,p.createdAt,p.revision,(p.tokenSecret IS NOT NULL) AS hasSavedToken FROM profiles p WHERE ${where} ORDER BY p.createdAt DESC,p.id LIMIT ? OFFSET ?`).all(query, query, query, input.pageSize, offset)
+    return { profiles: rows.map(row => ({ ...row, approvalSource:this.policy.hasOverride(String(row.id))?'channel':'default', serverIds: JSON.parse(row.serverIds as string),moduleIds:JSON.parse(row.moduleIds as string),moduleWriteIds:JSON.parse(row.moduleWriteIds as string),moduleCanCreate:row.moduleCanCreate===1,knowledgeWriteRequiresApproval:!!row.knowledgeWriteRequiresApproval, assetIds:JSON.parse(row.assetIds as string),assetWriteIds:JSON.parse(row.assetWriteIds as string),assetCanCreate:!!row.assetCanCreate,assetWriteRequiresApproval:!!row.assetWriteRequiresApproval, hasSavedToken: !!row.hasSavedToken, revokedAt: row.revokedAt ?? undefined, deletedAt: row.deletedAt ?? undefined })) as unknown as AccessProfile[], total, offset, pageSize: input.pageSize }
   }
   deleteProfile(raw: unknown): void {
     this.servers.assertUnlocked()
@@ -137,9 +137,11 @@ export class OperationService {
     if (input.expiresAt !== null && (input.expiresAt <= now || input.expiresAt > now + 86400000 * 30 || (input.mode === 'time-limited' && input.expiresAt > now + 3600000))) throw new AppError('INVALID_INPUT')
     if (this.listProfiles().length >= 100) throw new AppError('OPERATION_LIMIT')
     for (const id of input.serverIds) if (!this.servers.store.getServer(id)?.credentialId) throw new AppError('CREDENTIAL_REQUIRED')
+    for(const id of input.assetIds)if(!this.db.prepare('SELECT id FROM asset_documents WHERE id=?').get(id))throw new AppError('NOT_FOUND')
+    this.validateModuleGrants(input.moduleIds,input.moduleWriteIds)
     const token = randomBytes(32).toString('base64url'), id = randomUUID()
-    const profile = { ...input, serverIds: [...new Set(input.serverIds)], id, createdAt: now, revision: 1, hasSavedToken: true }
-    this.db.prepare('INSERT INTO profiles(id,name,tokenHash,serverIds,mode,expiresAt,createdAt,tokenSecret) VALUES(?,?,?,?,?,?,?,?)').run(id, input.name, createHash('sha256').update(token).digest('hex'), JSON.stringify(profile.serverIds), input.mode, input.expiresAt, now, this.protect(`profile-token:${id}`, token))
+    const profile = { ...input, serverIds: [...new Set(input.serverIds)], assetIds:[...new Set(input.assetIds)],assetWriteIds:[...new Set(input.assetWriteIds)], id, createdAt: now, revision: 1, hasSavedToken: true }
+    this.db.prepare('INSERT INTO profiles(id,name,tokenHash,serverIds,mode,expiresAt,createdAt,tokenSecret,assetIds,assetWriteIds,assetCanCreate,assetWriteRequiresApproval,moduleIds,moduleWriteIds,moduleCanCreate,knowledgeWriteRequiresApproval) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(id, input.name, createHash('sha256').update(token).digest('hex'), JSON.stringify(profile.serverIds), input.mode, input.expiresAt, now, this.protect(`profile-token:${id}`, token), JSON.stringify(profile.assetIds),JSON.stringify(profile.assetWriteIds),Number(input.assetCanCreate),Number(input.assetWriteRequiresApproval),JSON.stringify(input.moduleIds),JSON.stringify(input.moduleWriteIds),Number(input.moduleCanCreate),Number(input.knowledgeWriteRequiresApproval))
     return { profile, token }
   }
   private editableProfile(id: string, revision: number): AccessProfile {
@@ -150,6 +152,7 @@ export class OperationService {
     return profile
   }
   // Persist invalidation together with authorization changes. Never revive old requests.
+  readonly profileInvalidated = new Set<(id: string) => void>()
   private changeProfile(id: string, write: () => void): void {
     this.db.exec('BEGIN IMMEDIATE')
     try {
@@ -160,19 +163,27 @@ export class OperationService {
     try { for (const item of this.active.values()) if (item.profileId === id) item.cancel('ACCESS_DENIED') }
     catch { this.halted = true; throw new AppError('STORAGE_FAILED') }
     for (const browse of this.browsing.values()) if (browse.profileId === id) browse.cancel('ACCESS_DENIED')
+    for (const invalidate of this.profileInvalidated) invalidate(id)
     this.abortProfileReviews(id)
   }
   updateProfile(raw: unknown): AccessProfile {
-    const input = parse(z.object({ id: idSchema, revision: z.number().int().positive(), name: z.string().trim().min(1).max(100), serverIds: z.array(idSchema).min(1).max(100), expiresAt: z.number().int().safe().nullable() }).strict(), raw)
+    const input = parse(z.object({ id: idSchema, revision: z.number().int().positive(), name: z.string().trim().min(1).max(100), serverIds: z.array(idSchema).max(100),moduleIds:z.array(idSchema).max(100).optional(),moduleWriteIds:z.array(idSchema).max(100).optional(),moduleCanCreate:z.boolean().optional(),knowledgeWriteRequiresApproval:z.boolean().optional(), assetIds:z.array(idSchema).max(1000).optional(),assetWriteIds:z.array(idSchema).max(1000).optional(),assetCanCreate:z.boolean().optional(),assetWriteRequiresApproval:z.boolean().optional(), expiresAt: z.number().int().safe().nullable() }).strict(), raw)
     const old = this.editableProfile(input.id, input.revision), now = Date.now()
     // Unchanged deadlines stay exact; editing the name never extends the grant.
     if (input.expiresAt !== old.expiresAt && input.expiresAt !== null && (input.expiresAt <= now || input.expiresAt > now + 30 * 86400000)) throw new AppError('INVALID_INPUT')
     for (const id of input.serverIds) if (!this.servers.store.getServer(id)?.credentialId) throw new AppError('CREDENTIAL_REQUIRED')
+    const assetIds=[...new Set(input.assetIds??old.assetIds??[])]
+    const assetWriteIds=[...new Set(input.assetWriteIds??old.assetWriteIds??[])],assetCanCreate=input.assetCanCreate??old.assetCanCreate??false,assetWriteRequiresApproval=input.assetWriteRequiresApproval??old.assetWriteRequiresApproval??true
+    if(assetWriteIds.some(id=>!assetIds.includes(id)))throw new AppError('INVALID_INPUT')
+    const moduleIds=[...new Set(input.moduleIds??old.moduleIds??[])],moduleWriteIds=[...new Set(input.moduleWriteIds??old.moduleWriteIds??[])],moduleCanCreate=input.moduleCanCreate??old.moduleCanCreate??false,knowledgeWriteRequiresApproval=input.knowledgeWriteRequiresApproval??old.knowledgeWriteRequiresApproval??true
+    this.validateModuleGrants(moduleIds,moduleWriteIds)
+    if(!input.serverIds.length&&!assetIds.length&&!assetCanCreate&&!moduleIds.length&&!moduleCanCreate)throw new AppError('INVALID_INPUT')
+    for(const id of assetIds)if(!this.db.prepare('SELECT id FROM asset_documents WHERE id=?').get(id))throw new AppError('NOT_FOUND')
     const serverIds = [...new Set(input.serverIds)]
-    if (old.name === input.name && JSON.stringify(old.serverIds) === JSON.stringify(serverIds) && old.expiresAt === input.expiresAt) return old
+    if (old.name === input.name && JSON.stringify(old.serverIds) === JSON.stringify(serverIds) && old.expiresAt === input.expiresAt && JSON.stringify(old.assetIds??[])===JSON.stringify(assetIds)&&JSON.stringify(old.assetWriteIds??[])===JSON.stringify(assetWriteIds)&&JSON.stringify(old.moduleIds??[])===JSON.stringify(moduleIds)&&JSON.stringify(old.moduleWriteIds??[])===JSON.stringify(moduleWriteIds)&&!!old.moduleCanCreate===moduleCanCreate&&(old.knowledgeWriteRequiresApproval??true)===knowledgeWriteRequiresApproval&&!!old.assetCanCreate===assetCanCreate&&(old.assetWriteRequiresApproval??true)===assetWriteRequiresApproval) return old
     this.changeProfile(input.id, () => {
       // All execution now follows global policy; editing upgrades legacy modes explicitly.
-      this.db.prepare("UPDATE profiles SET name=?,serverIds=?,expiresAt=?,mode='policy',revision=revision+1 WHERE id=? AND revision=?").run(input.name, JSON.stringify(serverIds), input.expiresAt, input.id, input.revision)
+      this.db.prepare("UPDATE profiles SET name=?,serverIds=?,moduleIds=?,moduleWriteIds=?,moduleCanCreate=?,knowledgeWriteRequiresApproval=?,assetIds=?,assetWriteIds=?,assetCanCreate=?,assetWriteRequiresApproval=?,expiresAt=?,mode='policy',revision=revision+1 WHERE id=? AND revision=?").run(input.name, JSON.stringify(serverIds),JSON.stringify(moduleIds),JSON.stringify(moduleWriteIds),Number(moduleCanCreate),Number(knowledgeWriteRequiresApproval), JSON.stringify(assetIds),JSON.stringify(assetWriteIds),Number(assetCanCreate),Number(assetWriteRequiresApproval), input.expiresAt, input.id, input.revision)
     })
     return this.listProfiles().find(p => p.id === input.id)!
   }
@@ -185,7 +196,7 @@ export class OperationService {
       if (createHash('sha256').update(input.token).digest('hex') !== hash) throw new AppError('ACCESS_DENIED')
       this.db.prepare('UPDATE profiles SET tokenSecret=? WHERE id=? AND revision=?').run(this.protect(`profile-token:${profile.id}`, input.token), profile.id, input.revision)
     } else {
-      const token = randomBytes(32).toString('base64url')
+    const token = randomBytes(32).toString('base64url')
       const encrypted = this.protect(`profile-token:${profile.id}`, token)
       this.changeProfile(profile.id, () => {
         this.db.prepare('UPDATE profiles SET tokenHash=?,tokenSecret=?,revision=revision+1 WHERE id=? AND revision=?').run(createHash('sha256').update(token).digest('hex'), encrypted, profile.id, input.revision)
@@ -209,6 +220,7 @@ export class OperationService {
     this.db.prepare("UPDATE operations SET state='interrupted',errorCode='ACCESS_DENIED',updatedAt=? WHERE profileId=? AND state IN ('awaiting_approval','queued')").run(Date.now(), id)
     for (const item of this.active.values()) if (item.profileId === id) item.cancel('ACCESS_DENIED')
     for (const browse of this.browsing.values()) if (browse.profileId === id) browse.cancel('ACCESS_DENIED')
+    for (const invalidate of this.profileInvalidated) invalidate(id)
     this.abortProfileReviews(id)
   }
   invalidateFileAccess(profileId: string | undefined, serverId: string): void {
@@ -241,9 +253,34 @@ export class OperationService {
   private profile(id: string, serverId?: string): AccessProfile {
     this.servers.assertUnlocked()
     const profile = this.listProfiles(true).find((p) => p.id === id)
-    if (!profile || !profileSchema.safeParse({ name: profile.name, serverIds: profile.serverIds, mode: profile.mode, expiresAt: profile.expiresAt }).success || profile.revokedAt || (profile.expiresAt !== null && profile.expiresAt <= Date.now()) || (serverId && !profile.serverIds.includes(serverId))) throw new AppError('ACCESS_DENIED')
+    if (!profile || !profileSchema.safeParse({ name: profile.name, serverIds: profile.serverIds,moduleIds:profile.moduleIds??[],moduleWriteIds:profile.moduleWriteIds??[],moduleCanCreate:profile.moduleCanCreate??false,knowledgeWriteRequiresApproval:profile.knowledgeWriteRequiresApproval??true, assetIds:profile.assetIds??[],assetWriteIds:profile.assetWriteIds??[],assetCanCreate:profile.assetCanCreate??false,assetWriteRequiresApproval:profile.assetWriteRequiresApproval??true, mode: profile.mode, expiresAt: profile.expiresAt }).success || profile.revokedAt || (profile.expiresAt !== null && profile.expiresAt <= Date.now()) || (serverId && !profile.serverIds.includes(serverId))) throw new AppError('ACCESS_DENIED')
     return profile
   }
+  private validateModuleGrants(ids:string[],writes:string[]){if(writes.some(id=>!ids.includes(id)))throw new AppError('INVALID_INPUT');for(const id of ids)if(!this.db.prepare("SELECT id FROM knowledge_records WHERE kind='module' AND id=?").get(id))throw new AppError('NOT_FOUND')}
+  // Called inside the desktop module deletion transaction, including revoked profiles.
+  removeModuleGrants(moduleId: string) {
+    this.servers.assertUnlocked()
+    const update = this.db.prepare('UPDATE profiles SET moduleIds=?, moduleWriteIds=?, revision=revision+1 WHERE id=?')
+    for (const row of this.db.prepare('SELECT id,moduleIds,moduleWriteIds FROM profiles').all()) {
+      const reads: string[] = JSON.parse(String(row.moduleIds))
+      const writes: string[] = JSON.parse(String(row.moduleWriteIds))
+      if (!reads.includes(moduleId) && !writes.includes(moduleId)) continue
+      update.run(JSON.stringify(reads.filter(id => id !== moduleId)), JSON.stringify(writes.filter(id => id !== moduleId)), row.id)
+    }
+  }
+  knowledgeScope(profileId:string){const p=this.profile(profileId);return {name:p.name,revision:p.revision,expiresAt:p.expiresAt,moduleIds:p.moduleIds??[],moduleWriteIds:p.moduleWriteIds??[],canCreate:!!p.moduleCanCreate,requiresApproval:p.knowledgeWriteRequiresApproval??true}}
+  // Only called inside the transaction which inserts this newly allocated module.
+  grantCreatedModule(profileId:string, moduleId:string) {
+    const p = this.profile(profileId)
+    if (!p.moduleCanCreate) throw new AppError('ACCESS_DENIED')
+    const reads = [...(p.moduleIds ?? []), moduleId], writes = [...(p.moduleWriteIds ?? []), moduleId]
+    if (reads.length > 100 || writes.length > 100) throw new AppError('KNOWLEDGE_LIMIT')
+    const result = this.db.prepare('UPDATE profiles SET moduleIds=?,moduleWriteIds=?,revision=revision+1 WHERE id=? AND revision=?')
+      .run(JSON.stringify(reads), JSON.stringify(writes), p.id, p.revision)
+    if (result.changes !== 1) throw new AppError('PROFILE_CONFLICT')
+  }
+  assetScope(profileId:string){const profile=this.profile(profileId);return {name:profile.name,assetIds:profile.assetIds??[],assetWriteIds:profile.assetWriteIds??[],assetCanCreate:profile.assetCanCreate??false,assetWriteRequiresApproval:profile.assetWriteRequiresApproval??true,revision:profile.revision}}
+  grantCreatedAsset(profileId:string,id:string){const p=this.profile(profileId);if(!p.assetCanCreate)throw new AppError('ACCESS_DENIED');const ids=[...new Set([...(p.assetIds??[]),id])],writes=[...new Set([...(p.assetWriteIds??[]),id])];if(ids.length>1000||writes.length>1000)throw new AppError('OPERATION_LIMIT');this.db.prepare('UPDATE profiles SET assetIds=?,assetWriteIds=?,revision=revision+1 WHERE id=? AND revision=?').run(JSON.stringify(ids),JSON.stringify(writes),p.id,p.revision)}
   assertServerAccess(profileId: string, serverId: string): void { this.profile(profileId, serverId) }
   findRequest(profileId: string, requestKey: string): { operation: Operation; context: unknown } | null {
     this.profile(profileId)

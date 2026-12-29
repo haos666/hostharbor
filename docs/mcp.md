@@ -1,6 +1,16 @@
 # 本地 MCP 接入（开发预览）
 
-## 使用步骤
+## 知识模块接入（本地开发版）
+
+只查阅项目知识时，可直接创建知识模块并在「智能体接入」中授予模块读取权限，无需添加服务器。需要智能体更新资料时，再为指定模块勾选「允许维护」。取消读取也会取消维护授权。旧客户端重新连接以加载工具定义。
+
+「智能体接入 → 工具列表 → 知识模块」列出 12 个工具。可用 `recall_memory` 定位原文并用 `get_module_section` 读完一节后提交 `edit_module_document`。先用 `list_modules` 定位项目。如需新建且接入已获“允许新建模块”权限，可用 `create_module` 提交，成功后该接入自动获得新模块的读取和维护权限。读取 `get_module_index` 后按任务查阅。写入和整理目录需单独授权。完整调用顺序、分页和冲突处理见[知识模块说明](knowledge-modules.md)。
+
+`recall_memory` 支持 `mode` 和 `includeRelated`。自动模式默认启用 macOS 本地词向量，精确原词和技术标识优先走关键词。桌面关闭增强语义检索或无法编码时仍可使用关键词。核对 `modeUsed`、`degradedReason`、`hits` 与 `related`，一跳引用和事实状态只供定位。增强语义检索与事实引用开关只能在已解锁桌面修改。跨主题、结果不足或有争议时可指定 `deep`。在授权范围内扩展查询并合并多路候选，按正文证据、标题、时效和冲突重排。自动和深度模式按需缩短摘录。需要更多上下文时用 `get_module_section` 续读，或用 `hybrid` 保留固定窗口。每个接入最多同时保留 4 个检索请求，全局最多 16 个，含排队。遇到 `KNOWLEDGE_LIMIT` 时减少并发或缩小检索范围。详见[检索模式、引用及容量](knowledge-modules.md#本地检索设置与引用)。
+
+已知模块可直接检索。目录通过 `etag` 和 `ifNoneMatch` 校验已有页。只问主规则时可用 `preferPrimary:true`，涉及分歧时保留所有来源。目录、检索、章节读写及请求查询支持 `compact:true`。章节写入成功后用返回的新版章节 ID 直接回读。详见[目录、来源和局部维护](knowledge-modules.md#复用目录和选择来源)。
+
+## 服务器接入步骤
 
 1. 解锁 HostHarbor，添加服务器并绑定凭证。在服务器页完成连接测试和主机指纹核对。命令工具不会自动信任未知指纹。
 2. 打开「智能体接入」，创建接入：填写名称、勾选服务器、选择7天、30天或永久有效期。执行由系统设置中的审批策略统一处理，默认全部审批。
@@ -129,7 +139,7 @@ Claude Code 的 MCP 配置对象（使用其个人配置入口；临时 --mcp-co
 
 ## 桌面工具列表
 
-“智能体接入”页通过“接入管理 / 工具列表”切换。“工具列表”左侧按资产与上下文、命令与日志、操作与输出分组，可搜索名称或中文用途、折叠分组；右侧展示用途、输入参数（必填、默认、范围）、返回结构说明、授权/审批限制、静态参数示例及原始 description/inputSchema。
+“智能体接入”页通过“接入管理 / 工具列表”切换。“工具列表”左侧按文件与传输、资产与上下文、知识模块、命令与日志、操作与输出分组，可搜索名称或中文用途、折叠分组；右侧展示用途、输入参数（必填、默认、范围）、返回结构说明、授权/审批限制、静态参数示例及原始 description/inputSchema。
 
 Tab 支持左右方向键及 Home/End；工具树支持上下/Home/End 移动焦点，左右展开/收起或返回分组，Enter/空格选择。搜索无匹配时可清空恢复。
 
@@ -181,7 +191,9 @@ Tab 支持左右方向键及 Home/End；工具树支持上下/Home/End 移动焦
 
 `state=succeeded` 仅表示命令已完成，不能用来判断输出是否读完。每个续页仍验证接入归属、服务器范围、到期/撤销和凭证库状态。待审批三分钟预算只用于待审批阶段，不用于已完成输出分页。客户端明确拒绝工具调用时应停止，不重复被拒绝的调用、换工具或重跑命令绕过。
 
-本地服务更新并重启后，新请求使用新实现；客户端可能缓存 `initialize` instructions 和 `tools/list` 工具描述，需要在客户端重新连接/刷新 MCP 工具。各客户端自动审批的具体决定不由 HostHarbor 保证；用新建的合成操作验收，不能把重复旧拒绝当成回归方法。
+本地服务更新并重启后，新请求使用新实现。开发版支持在同一地址通过已认证 GET 和 `Accept: text/event-stream` 订阅工具目录变更。订阅或重新订阅时发送一次 `notifications/tools/list_changed`，支持此通知的客户端可重新请求 `tools/list`。普通调用仍用 POST。
+
+若客户端仍显示旧工具，请将 `list_modules` 返回的 `knowledgeCatalog.tools` 与实际可调用工具对照。先刷新工具列表，客户端未监听通知或需要更新 `initialize` 说明时重新连接。刷新不会扩展授权。各客户端自动审批的具体决定不由 HostHarbor 保证；用新建的合成操作验收，不能把重复旧拒绝当成回归方法。
 
 English: The eight-chunk limit applies **per call**, not cumulatively. Page the same operation only while `hasMore=true`, following `agentGuidance.resume`. `nextCursor` stays numeric on final pages for compatibility. `outputComplete` describes local retained-output exhaustion, not complete original capture or remote-process termination. A running empty page is not EOF; follow guidance and polling intervals. Cleared recordings are unavailable, not originally empty. Stop on explicit client rejection; do not retry or rerun to bypass it. Refresh/reconnect the MCP client after updating cached tool metadata.
 

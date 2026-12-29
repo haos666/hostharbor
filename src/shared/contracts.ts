@@ -1,5 +1,5 @@
 import type { ServerTags } from './server-tags'
-export type Section = 'servers' | 'inspections' | 'credentials' | 'connections' | 'operations' | 'audit' | 'settings'
+export type Section = 'servers' | 'knowledge' | 'assets' | 'inspections' | 'credentials' | 'connections' | 'operations' | 'audit' | 'settings'
 import type { Result } from './errors'
 
 export interface AppStatus {
@@ -23,6 +23,21 @@ export interface ApprovalReminder { sequence: number; count: number; operationId
 export interface ApprovalNavigation { operationId?: string; sequence: number }
 
 export interface HostHarborApi {
+  queryAssets(input:import('./assets').AssetListInput):Promise<Result<import('./assets').AssetPage>>
+  getAsset(id:string):Promise<Result<import('./assets').AssetDocument>>
+  saveAsset(input:import('./assets').AssetSave):Promise<Result<import('./assets').AssetDocument>>
+  deleteAsset(input:{id:string;revision:number}):Promise<Result<void>>
+  getAssetTags():Promise<Result<ServerTags>>
+  saveAssetTags(input:ServerTags):Promise<Result<ServerTags>>
+  copyKnowledgeTask(): Promise<Result<void>>
+  knowledge(input: import('./knowledge-api').KnowledgeCommand): Promise<Result<unknown>>
+  listAssetWrites():Promise<Result<import('./assets').AssetWriteRequest[]>>
+  getAssetWriteReview(id:string):Promise<Result<import('./assets').AssetWriteReview>>
+  decideAssetWrite(input:{id:string;approve:boolean}):Promise<Result<import('./assets').AssetWriteRequest>>
+  getAssetVersions(id:string):Promise<Result<import('./assets').AssetVersion[]>>
+  restoreAssetVersion(input:{id:string;revision:number;fromRevision:number}):Promise<Result<import('./assets').AssetDocument>>
+  getAssetReads(id:string):Promise<Result<import('./assets').AssetReadEvent[]>>
+
   ignoreInspectionFinding(input: import('zod').z.input<typeof import('./inspection').inspectionIgnoreSchema>):Promise<Result<import('./inspection').InspectionReport>>
   draftInspectionException(input: import('zod').z.input<typeof import('./inspection').inspectionExceptionDraftSchema>):Promise<Result<import('./inspection').InspectionExceptionDraft>>
   saveInspectionException(input: import('zod').z.input<typeof import('./inspection').inspectionExceptionSaveSchema>):Promise<Result<import('./inspection').InspectionReport>>
@@ -181,8 +196,8 @@ export type AuthorizationDecision =
   | { outcome: 'approval-required'; grantId: string }
   | { outcome: 'allow'; grantId: string }
 
-export interface ProfileInput { name: string; serverIds: string[]; mode: 'policy' | 'confirm-each' | 'time-limited'; expiresAt: number | null }
-export interface ProfileUpdate { id: string; revision: number; name: string; serverIds: string[]; expiresAt: number | null }
+export interface ProfileInput { moduleIds?:string[];moduleWriteIds?:string[];moduleCanCreate?:boolean;knowledgeWriteRequiresApproval?:boolean; assetWriteIds?:string[];assetCanCreate?:boolean;assetWriteRequiresApproval?:boolean; assetIds?:string[]; name: string; serverIds: string[]; mode: 'policy' | 'confirm-each' | 'time-limited'; expiresAt: number | null }
+export interface ProfileUpdate { moduleIds?:string[];moduleWriteIds?:string[];moduleCanCreate?:boolean;knowledgeWriteRequiresApproval?:boolean; assetWriteIds?:string[];assetCanCreate?:boolean;assetWriteRequiresApproval?:boolean; assetIds?:string[]; id: string; revision: number; name: string; serverIds: string[]; expiresAt: number | null }
 export type ProfileStatus = 'active' | 'expired' | 'revoked' | 'deleted'
 export interface ProfileQuery { query?: string; status?: ProfileStatus | 'available' | 'all'; offset?: number; pageSize?: number }
 export interface ProfilePage { profiles: AccessProfile[]; total: number; offset: number; pageSize: number }

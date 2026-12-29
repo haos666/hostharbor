@@ -1,3 +1,5 @@
+import { KnowledgeService } from '../knowledge/service'
+import { AssetService, assetTagsKey } from '../assets/service'
 import { ServerTagsService, serverTagsKey } from '../servers/tags'
 import { inspectionChecks, inspectionDocumentSchema } from '../../shared/inspection'
 import { createHash, randomUUID } from 'node:crypto'
@@ -61,13 +63,15 @@ export class BackupService {
   summary(): BackupCounts {
     this.servers.assertUnlocked()
     const count = (table: string) => Number(this.db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get()!.n)
-    return { credentials: count('credentials'), servers: count('servers'), applications: count('applications'), dossiers: count('server_dossiers'), fileSettings: Number(this.db.prepare("SELECT COUNT(*) AS n FROM metadata WHERE key LIKE 'files:settings:v2:%'").get()!.n) }
+    const knowledge=Number(this.db.prepare("SELECT COUNT(*) AS n FROM knowledge_records WHERE kind='module'").get()!.n)
+    return { ...(knowledge?{knowledge}:{}),...(count('asset_documents')?{assets:count('asset_documents')}:{}), credentials: count('credentials'), servers: count('servers'), applications: count('applications'), dossiers: count('server_dossiers'), fileSettings: Number(this.db.prepare("SELECT COUNT(*) AS n FROM metadata WHERE key LIKE 'files:settings:v2:%'").get()!.n) }
   }
   private snapshot(): PortableBackup {
     const counts = this.summary()
     if (counts.credentials > 2000 || counts.servers > 1000 || counts.applications > 40000) throw new AppError('BACKUP_LIMIT')
     const estimated = Number(this.db.prepare('SELECT COALESCE(SUM(length(secret)),0) AS n FROM credentials').get()!.n) + Number(this.db.prepare('SELECT COALESCE(SUM(length(detail)),0) AS n FROM server_dossiers').get()!.n) + Number(this.db.prepare('SELECT COALESCE(SUM(length(detail)),0) AS n FROM applications').get()!.n)
-    if (estimated > maxBackupBytes) throw new AppError('BACKUP_LIMIT')
+    const assetBytes=Number(this.db.prepare('SELECT COALESCE(SUM(length(body)+length(metadata)),0) AS n FROM asset_documents').get()!.n)
+    if (estimated+assetBytes > maxBackupBytes) throw new AppError('BACKUP_LIMIT')
     const credentials = this.servers.listCredentials().map(c => this.servers.credentialForBackup(c.id))
     const servers = this.servers.listServers().map(record => {
       const { revision: _revision, createdAt: _createdAt, ...server } = record
@@ -86,8 +90,10 @@ export class BackupService {
       return { ...server, sourceRevision: record.revision, applications, ...(inspection ? {inspection} : {}), ...(dossier ? { dossier } : {}), ...(files ? { files } : {}) }
     })
     const hosts = this.db.prepare('SELECT * FROM known_hosts ORDER BY host,port').all().filter(h => servers.some(s => s.host === h.host && s.port === h.port)).map(h => ({ host: String(h.host), port: Number(h.port), key: Buffer.from(h.key as Uint8Array).toString('base64'), fingerprint: String(h.fingerprint), confirmedAt: Number(h.confirmedAt) }))
+    const assetLibrary=new AssetService(this.operations),assets=assetLibrary.forBackup(),assetTags=assetLibrary.getTags()
     const serverTags=new ServerTagsService(this.servers).get()
-    return validatePortable({ ...(serverTags.tags.length ? {serverTags} : {}), ...(this.servers.listProxies().length?{proxies:this.servers.listProxies()}:{}), version: 1, createdAt: Date.now(), credentials, servers, hosts })
+    const knowledge=new KnowledgeService(this.operations);let portable;try{portable=knowledge.portable()}finally{knowledge.close()}
+    return validatePortable({ ...(portable.modules.length?{knowledge:portable}:{}),...(assets.length?{assets,assetTags}:{}), ...(serverTags.tags.length ? {serverTags} : {}), ...(this.servers.listProxies().length?{proxies:this.servers.listProxies()}:{}), version: 1, createdAt: Date.now(), credentials, servers, hosts })
   }
   private stamp(): string {
     const digest = createHash('sha256')
@@ -95,36 +101,52 @@ export class BackupService {
     for (const row of this.db.prepare("SELECT * FROM metadata WHERE key LIKE 'files:settings:v2:%' ORDER BY key").all()) digest.update(JSON.stringify(row))
     const tagRow=this.db.prepare('SELECT value FROM metadata WHERE key=?').get(serverTagsKey);if(tagRow)digest.update(tagRow.value as Uint8Array)
     const proxyRow=this.db.prepare('SELECT value FROM metadata WHERE key=?').get('socks-proxies:v1');if(proxyRow)digest.update(proxyRow.value as Uint8Array)
+    for(const row of this.db.prepare('SELECT * FROM asset_documents ORDER BY id').all())digest.update(JSON.stringify(row))
+    const assetTags=this.db.prepare('SELECT value FROM metadata WHERE key=?').get(assetTagsKey);if(assetTags)digest.update(assetTags.value as Uint8Array)
+    for(const row of this.db.prepare("SELECT * FROM knowledge_records WHERE kind IN ('module','document') ORDER BY kind,id").iterate()){
+      const detail=row.detail as Uint8Array
+      digest.update(JSON.stringify([row.kind,row.moduleId,row.id,row.revision,detail.byteLength]))
+      digest.update(detail)
+    }
     return digest.digest('hex')
   }
   private async read(file: string): Promise<Buffer> {
     if (!isAbsolute(file)) throw new AppError('INVALID_INPUT')
     let handle: fs.FileHandle | undefined
-    const parts: Buffer[] = []
+    let buffer:Buffer|undefined
     try {
       handle = await fs.open(file, constants.O_RDONLY | constants.O_NOFOLLOW)
       const before = await handle.stat()
       if (!before.isFile()) throw new AppError('BACKUP_INVALID')
       if (before.size > maxBackupBytes) throw new AppError('BACKUP_LIMIT')
-      let total = 0
-      for (;;) {
-        const part = Buffer.alloc(65536), { bytesRead } = await handle.read(part, 0, part.length, null)
-        if (!bytesRead) break
-        total += bytesRead; if (total > maxBackupBytes) throw new AppError('BACKUP_LIMIT')
-        parts.push(part.subarray(0, bytesRead))
+      buffer=Buffer.alloc(before.size)
+      let total=0
+      while(total<buffer.length){
+        const {bytesRead}=await handle.read(buffer,total,Math.min(1024*1024,buffer.length-total),null)
+        if(!bytesRead)throw new AppError('BACKUP_CHANGED')
+        total+=bytesRead
       }
-      if (identity(before) !== identity(await handle.stat())) throw new AppError('BACKUP_CHANGED')
-      return Buffer.concat(parts)
+      if(identity(before)!==identity(await handle.stat()))throw new AppError('BACKUP_CHANGED')
+      const result=buffer;buffer=undefined;return result
     } catch (error) { throw error instanceof AppError ? error : new AppError('BACKUP_INVALID') }
-    finally { await handle?.close(); for (const p of parts) p.fill(0) }
+    finally { buffer?.fill(0);await handle?.close() }
   }
   async export(file: string, password: unknown, guard: () => void): Promise<BackupCounts> {
     return this.exclusive(guard, async check => {
       if (!isAbsolute(file)) throw new AppError('INVALID_INPUT')
+      // Check portable knowledge before materializing every body. Exclude versions,
+      // grants, audit and caches. The envelope also checks the final serialized bytes.
+      const knowledgeBytes = this.db.prepare(
+        "SELECT coalesce(sum(length(detail)),0) AS n FROM knowledge_records WHERE kind IN ('module','document')",
+      ).get()!
+      if (Number(knowledgeBytes.n)>maxBackupBytes) throw new AppError('BACKUP_LIMIT')
       const data = this.snapshot(), counts = this.counts(data), plain = Buffer.from(JSON.stringify(data))
       let encrypted: Buffer | undefined, temporary: string | undefined
       try {
-        encrypted = await encryptBackup(plain, password); check()
+        const disk=await fs.statfs(dirname(file))
+        if(disk.bavail*disk.bsize<plain.byteLength+1024*1024)throw new AppError('STORAGE_FAILED')
+        check()
+        encrypted = await encryptBackup(plain, password,check); check()
         const before = await fs.lstat(file).catch(e => { if (e.code === 'ENOENT') return undefined; throw e })
         if (before && (!before.isFile() || before.isSymbolicLink())) throw new AppError('BACKUP_CHANGED')
         temporary = join(dirname(file), `.hostharbor-backup-${randomUUID()}.tmp`)
@@ -138,7 +160,7 @@ export class BackupService {
       finally { plain.fill(0); encrypted?.fill(0); if (temporary) await fs.unlink(temporary).catch(() => {}) }
     })
   }
-  private counts(p: PortableBackup): BackupCounts { return { credentials: p.credentials.length, servers: p.servers.length, applications: p.servers.reduce((n,s) => n+s.applications.length,0), dossiers: p.servers.filter(s => s.dossier).length, fileSettings: p.servers.filter(s => s.files).length } }
+  private counts(p: PortableBackup): BackupCounts { return { ...(p.knowledge?.modules.length?{knowledge:p.knowledge.modules.length}:{}),...(p.assets?.length?{assets:p.assets.length}:{}), credentials: p.credentials.length, servers: p.servers.length, applications: p.servers.reduce((n,s) => n+s.applications.length,0), dossiers: p.servers.filter(s => s.dossier).length, fileSettings: p.servers.filter(s => s.files).length } }
   private plan(p: PortableBackup) {
     const local = this.snapshot(), credentialMap = new Map<string, string>(), serverMap = new Map<string, string>(), items: BackupItem[] = []
     for (const c of p.credentials) {
@@ -160,7 +182,16 @@ export class BackupService {
       const status = hostConflict || dependencyBlocked ? 'blocked' : same ? 'duplicate' : local.servers.some(l => l.name === s.name || (l.host === s.host && l.port === s.port && l.username === s.username)) ? 'conflict' : 'new'
       items.push({ id:s.id,kind:'server',name:s.name,detail:`${s.username}@${s.host}:${s.port}`,status,reason:hostConflict ? 'host-key' : dependencyBlocked ? 'dependency' : status === 'conflict' ? 'name' : status === 'duplicate' ? 'duplicate' : 'new',dependencies })
     }
-    return { items, credentialMap, serverMap }
+    const assetMap=new Map<string,string>()
+    const assetValue=(asset:NonNullable<PortableBackup['assets']>[number],tags:PortableBackup['assetTags'])=>canonical({name:asset.name,markdown:asset.markdown,tags:asset.tagIds.map(id=>tags?.tags.find(tag=>tag.id===id)?.name.toLocaleLowerCase('en-US')).sort()})
+    for(const asset of p.assets??[]){
+      const same=(local.assets??[]).find(other=>assetValue(asset,p.assetTags)===assetValue(other,local.assetTags))
+      if(same)assetMap.set(asset.id,same.id)
+      const status=same?'duplicate':(local.assets??[]).some(other=>other.name===asset.name)?'conflict':'new'
+      items.push({id:asset.id,kind:'asset',name:asset.name,status,reason:status==='conflict'?'name':status,dependencies:[]})
+    }
+    for(const m of p.knowledge?.modules??[]){const conflict=local.knowledge?.modules.some(l=>l.name===m.name);items.push({id:m.id,kind:'knowledge',name:m.name,status:conflict?'conflict':'new',reason:conflict?'name':'new',dependencies:[]})}
+    return { items, credentialMap, serverMap, assetMap }
   }
   async preview(file: string, password: unknown, guard: () => void): Promise<BackupPreview> {
     if (this.busy) throw new AppError('BACKUP_BUSY')
@@ -169,7 +200,7 @@ export class BackupService {
       const bytes = await this.read(file)
       let plain: Buffer | undefined
       try {
-        plain = await decryptBackup(bytes, password); check()
+        plain = await decryptBackup(bytes, password,check); check()
         let raw: unknown
         try { raw = JSON.parse(plain.toString()) } catch { throw new AppError('BACKUP_INVALID') }
         const data = validatePortable(raw), plan = this.plan(data), expiresAt = Date.now() + lifetime
@@ -183,7 +214,7 @@ export class BackupService {
   }
   async commit(raw: unknown, guard: () => void): Promise<BackupImportResult> {
     return this.exclusive(guard, async check => {
-      const i: BackupSelection = parse(z.object({ sessionId:z.string().uuid(),servers:z.array(z.string().uuid()).max(1000),credentials:z.array(z.string().uuid()).max(2000) }).strict(),raw)
+      const i: BackupSelection = parse(z.object({ sessionId:z.string().uuid(),servers:z.array(z.string().uuid()).max(1000),credentials:z.array(z.string().uuid()).max(2000),knowledge:z.array(z.string().uuid()).max(100).optional(),assets:z.array(z.string().uuid()).max(1000).optional() }).strict(),raw)
       const session = this.session
       if (!session || session.preview.sessionId !== i.sessionId) throw new AppError('BACKUP_SESSION')
       try {
@@ -194,7 +225,9 @@ export class BackupService {
         if (session.stamp !== this.stamp()) throw new AppError('BACKUP_CHANGED')
         this.operations.assertMaintenanceIdle(); if (this.investigationBusy()) throw new AppError('STORAGE_BUSY')
         const p = validatePortable(JSON.parse(session.plain.toString())), plan = this.plan(p)
-        const selected = new Set([...i.servers,...i.credentials])
+        const selected = new Set([...i.servers,...i.credentials,...(i.assets??[]),...(i.knowledge??[])])
+        if((i.knowledge??[]).some(id=>!plan.items.some(item=>item.kind==='knowledge'&&item.id===id)))throw new AppError('INVALID_INPUT')
+        if ((i.assets??[]).some(id=>!plan.items.some(item=>item.kind==='asset'&&item.id===id)))throw new AppError('INVALID_INPUT')
         if (!selected.size || i.servers.some(id => !plan.items.some(a => a.kind === 'server' && a.id === id)) || i.credentials.some(id => !plan.items.some(a => a.kind === 'credential' && a.id === id))) throw new AppError('INVALID_INPUT')
         for (const item of plan.items.filter(a => selected.has(a.id))) {
           if (item.status === 'blocked') throw new AppError('HOST_KEY_CHANGED')
@@ -242,9 +275,16 @@ export class BackupService {
             if(pin&&!this.servers.store.getHost(pin.host,pin.port))this.db.prepare('INSERT INTO known_hosts(host,port,key,fingerprint,confirmedAt) VALUES(?,?,?,?,?)').run(pin.host,pin.port,Buffer.from(pin.key,'base64'),pin.fingerprint,pin.confirmedAt)
           }
           if(p.serverTags && restoredTags.size)new ServerTagsService(this.servers).restore(p.serverTags,restoredTags)
+          const library=new AssetService(this.operations),restoredAssets=new Map<string,string>()
+          // Create documents without classification, then remap the independent tag catalog.
+          for(const asset of p.assets??[])if(selected.has(asset.id)&&!plan.assetMap.has(asset.id)){
+            const saved=library.save({name:asset.name,markdown:asset.markdown,tagIds:[]});restoredAssets.set(asset.id,saved.id);result.assets=(result.assets??0)+1
+          }
+          if(p.assetTags&&restoredAssets.size)library.restoreTags(p.assetTags,restoredAssets)
+          if(p.knowledge){const modules=p.knowledge.modules.filter(m=>selected.has(m.id)),moduleIds=new Set(modules.map(m=>m.id)),knowledge=new KnowledgeService(this.operations);try{result.knowledge=knowledge.restorePortable({modules,documents:p.knowledge.documents.filter(d=>moduleIds.has(d.moduleId))},new Map([...plan.assetMap,...restoredAssets]))}finally{knowledge.close()}}
           this.db.exec('COMMIT')
         }catch(error){this.db.exec('ROLLBACK');throw error}
-        result.skipped=p.credentials.length+p.servers.length-result.credentials-result.servers
+        result.skipped=p.credentials.length+p.servers.length+(p.assets?.length??0)+(p.knowledge?.modules.length??0)-result.credentials-result.servers-(result.assets??0)-(result.knowledge??0)
         return result
       } finally { this.clear() }
     })

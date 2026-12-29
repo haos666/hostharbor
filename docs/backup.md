@@ -32,7 +32,7 @@
 - 预览有效期 10 分钟；锁定、重启、源文件或本机资产变更后需重新预览。即使允许锁屏时后台 MCP 运行，桌面备份仍要求解锁。
 - 导入提交前必须没有等待审批、排队、执行、连接测试、目录浏览或调查中的任务；有活动时会拒绝导入。导入使用单一事务，失败整体回滚。
 - 原生文件对话框可取消；选定路径后的加密/解密或事务提交期间显示忙碌状态，暂不支持中途取消。失败不会自动重试。
-- 首版上限：32 MiB 加密文件、2,000 条凭证、1,000 台服务器、每台服务器 40 条应用。不包含云同步和定时备份。
+- 开发分支支持读取 v1。明文超过 32 MiB 时使用 v2 分块封装，每块 1 MiB，导入时校验总长度和块顺序。小备份继续使用 v1。支持最大 64 MiB 加密文件（旧版上限 32 MiB）、2,000 条凭证、1,000 台服务器、每台服务器 40 条应用。不包含云同步和定时备份。
 - macOS Apple Silicon 上完成原生 Core、OS 密钥保护及合成 SSH 恢复测试；原生文件面板由 Electron 提供，自动化 UI 验收注入选择结果。Windows 与 Intel 本次新增功能尚未独立原生验收。
 
 ## English
@@ -49,4 +49,4 @@ Restored records receive new IDs, remapped dependencies and encryption under the
 
 Previews expire after 10 minutes and are invalidated by locking/restart or source/asset changes. Import requires idle operations/connections/investigations and uses one transaction with complete rollback on failure. Native file selection can be cancelled; cryptographic processing and transaction submission show a busy state and cannot currently be cancelled mid-operation. Failures are not retried automatically.
 
-Version 1 limits: 32 MiB encrypted file, 2,000 credentials, 1,000 servers and 40 applications per server. No cloud sync or scheduled backups. Apple Silicon native Core/OS protection and synthetic SSH restore were tested; automated GUI tests inject native picker results. Intel and Windows have not received separate native acceptance for this addition.
+This branch reads v1 archives. Exports above 32 MiB of serialized content use v2 with authenticated 1 MiB chunks bound to their position and total size. Smaller exports use v1. The importer accepts encrypted files up to 64 MiB (older builds stop at 32 MiB), 2,000 credentials, 1,000 servers and 40 applications per server. No cloud sync or scheduled backups. Apple Silicon native Core/OS protection and synthetic SSH restore were tested; automated GUI tests inject native picker results. Intel and Windows have not received separate native acceptance for this addition.

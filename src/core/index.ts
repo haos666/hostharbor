@@ -1,3 +1,5 @@
+import { KnowledgeService } from './knowledge/service'
+import { AssetService } from './assets/service'
 import { ServerTagsService } from './servers/tags'
 import { InspectionService } from './inspection/service'
 import { FileService } from './files/service'
@@ -21,6 +23,9 @@ const service = new ServerService(new Store(join(process.argv[2], 'hostharbor.sq
 const desktop = new DesktopSession(process.argv[2], service)
 const ai = new AiService(service)
 const operations = new OperationService(service, ai)
+const knowledge = new KnowledgeService(operations, join(__dirname.includes('app.asar/') ? join(__dirname,'../../..') : join(__dirname,'../../work'),'knowledge-runtime/worker.cjs'))
+const assets = new AssetService(operations)
+assets.startLifecycle()
 const files = new FileService(operations)
 const investigations = new InvestigationService(operations, ai)
 const applications = new ApplicationService(operations, investigations)
@@ -28,7 +33,7 @@ const inspections = new InspectionService(operations, applications, investigatio
 const backup = new BackupService(service, operations, () => investigations.busy)
 const mcpPort = process.argv[3] === undefined ? 43821 : Number(process.argv[3])
 if (!Number.isInteger(mcpPort) || mcpPort < 0 || mcpPort > 65535) throw new AppError('INVALID_INPUT')
-const mcp = new LocalMcpServer(operations, mcpPort, applications, files, inspections)
+const mcp = new LocalMcpServer(operations, mcpPort, applications, files, inspections, assets, knowledge)
 port.on('message', (event) => {
   const message = event.data as { id?: unknown; method?: unknown; payload?: unknown }
   if (typeof message?.id !== 'number' || typeof message.method !== 'string') return
@@ -46,6 +51,42 @@ port.on('message', (event) => {
 async function dispatch(method: string, payload: unknown): Promise<unknown> {
   if (!desktopPublicMethods.has(method)) desktop.assertOpen()
   switch (method) {
+    case 'knowledge': {
+      const i=parse(z.object({action:z.enum(['recall','indexStatus','indexActivity','configureIndex','clearIndex','rebuildIndex','graph','workspace','workspaceStamp','getDocument','saveModule','deleteModule','saveDocument','change','versions','restoreVersion','requests','review','decide']),payload:z.unknown().optional()}).strict(),payload)
+      switch(i.action){
+        case 'getDocument': return knowledge.getDesktop(i.payload)
+        case 'indexStatus': return knowledge.indexStatus()
+        case 'indexActivity': return knowledge.indexActivity()
+        case 'clearIndex': return knowledge.clearMemory()
+        case 'configureIndex': return knowledge.configureIndex(i.payload)
+        case 'rebuildIndex': return knowledge.rebuildIndex(i.payload)
+        case 'graph': return knowledge.graph(i.payload)
+        case 'recall': return knowledge.recall(undefined,i.payload)
+        case 'workspace': return knowledge.workspace(i.payload)
+        case 'workspaceStamp': return knowledge.workspaceStamp()
+        case 'saveModule': return knowledge.saveModule(i.payload)
+        case 'deleteModule': return knowledge.deleteModule(i.payload)
+        case 'saveDocument': return knowledge.saveDesktop(i.payload)
+        case 'change': case 'restoreVersion': return knowledge.changeDesktop(i.payload)
+        case 'versions': return knowledge.versions(undefined,i.payload)
+        case 'requests': return knowledge.requests()
+        case 'review': return knowledge.review(i.payload)
+        case 'decide': return knowledge.decide(i.payload)
+      }
+    }
+    case 'listAssetWrites': return assets.listWrites()
+    case 'getAssetWriteReview': return assets.reviewWrite(payload)
+    case 'decideAssetWrite': return assets.decideWrite(payload)
+    case 'getAssetVersions': return assets.versions(payload)
+    case 'restoreAssetVersion': return assets.restoreVersion(payload)
+    case 'queryAssets': return assets.query(payload as import('../shared/assets').AssetListInput)
+    case 'getAsset': return assets.get(payload)
+    case 'saveAsset': return assets.save(payload)
+    case 'deleteAsset': return assets.remove(payload)
+    case 'getAssetTags': return assets.getTags()
+    case 'saveAssetTags': return assets.saveTags(payload)
+    case 'getAssetReads': return assets.reads(payload)
+
     case 'ignoreInspectionFinding': return inspections.ignore(payload)
     case 'draftInspectionException': {const revision=desktop.revision;return inspections.draftException(payload,()=>desktop.assertRevision(revision))}
     case 'saveInspectionException': return inspections.saveException(payload)
@@ -68,7 +109,7 @@ async function dispatch(method: string, payload: unknown): Promise<unknown> {
     case 'startFileTransfer': { const i = parse(z.object({ profileId: idSchema, request: z.unknown() }).strict(), payload); const revision = desktop.revision; return files.start(i.profileId, i.request, () => desktop.assertRevision(revision)) }
     case 'getMcpLockSettings': return desktop.get()
     case 'saveMcpLockSettings': return desktop.save(payload)
-    case 'lockDesktop': backup.clear(); return desktop.lock()
+    case 'lockDesktop': try{knowledge.interruptPending();assets.interruptPending()}finally{backup.clear();desktop.lock()}return
     case 'listApplications': return applications.list(payload)
     case 'saveApplication': return applications.save(payload)
     case 'deleteApplication': return applications.remove(payload)
@@ -109,8 +150,8 @@ async function dispatch(method: string, payload: unknown): Promise<unknown> {
     case 'decideOperation': return operations.decide(payload)
     case 'cancelOperation': return operations.cancel(parse(idSchema, payload))
     case 'readOperationOutput': { const input = parse(z.object({ id: idSchema, cursor: z.number().int().min(0) }).strict(), payload); return operations.read(input.id, input.cursor) }
-    case 'approvalSnapshot': return { vault: service.vaultState, ids: operations.pendingIds() }
-    case 'status': return { vault: desktop.vaultState, backgroundMcp: desktop.backgroundMcp, mcp: mcp.status(), pendingApprovals: operations.pendingCount() }
+    case 'approvalSnapshot': return { vault: service.vaultState, ids: [...operations.pendingIds(),...assets.pendingWriteIds(),...knowledge.pendingIds()] }
+    case 'status': return { vault: desktop.vaultState, backgroundMcp: desktop.backgroundMcp, mcp: mcp.status(), pendingApprovals: operations.pendingCount()+assets.pendingWrites()+knowledge.pendingIds().length }
     case 'validateKey':
     case 'unlock':
     case 'unlockDesktop': {
@@ -136,5 +177,5 @@ async function dispatch(method: string, payload: unknown): Promise<unknown> {
     default: throw new AppError('INVALID_INPUT')
   }
 }
-process.on('exit', () => { backup.close(); investigations.close(); ai.close(); operations.close(); void mcp.stop(); service.close() })
+process.on('exit', () => { knowledge.close(); backup.close(); investigations.close(); ai.close(); operations.close(); void mcp.stop(); service.close() })
 port.postMessage({ type: 'core-ready', protocolVersion: 1 })

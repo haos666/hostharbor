@@ -8,11 +8,29 @@ import { messages } from '../src/shared/errors'
 import { toolGuides, toolGroups, riskPresets, systemFields, operationApproval } from '../src/renderer/src/catalog'
 import { toolGuides as protocolGuides, toolGroups as protocolGroups } from '../src/shared/mcp-tools'
 import { LanguageSettingsStore } from '../src/main/language-settings'
+import { knowledgeSetupTask } from '../src/main/knowledge-setup-task'
 
 const directories: string[] = []
 afterEach(() => { setLocale('zh-CN'); for (const directory of directories.splice(0)) rmSync(directory, { recursive: true, force: true }) })
 function directory() { const value = mkdtempSync(join(tmpdir(), 'hostharbor-i18n-test-')); directories.push(value); return value }
 describe('language resources and display boundaries', () => {
+  it.each(['zh-CN', 'en'] as const)('separates the generic setup task from ongoing rules in %s', locale => {
+    setLocale(locale)
+    const task = knowledgeSetupTask()
+    expect(task.startsWith('# HostHarbor ')).toBe(true)
+    expect(task).not.toMatch(/Preferred moduleId|Bearer |[\da-f]{8}-[\da-f-]{27}|\/Users\//i)
+    const parts = task.split(/<!-- hostharbor-memory:(?:start|end) -->/)
+    expect(parts).toHaveLength(3)
+    const [setup, rules, verify] = parts
+    for (const term of ['list_modules', 'canCreate', 'create_module', 'get_module_index', 'search_module',
+      'get_module_document', 'save_module_document', 'get_module_write', 'succeeded', 'AGENTS.md', 'CLAUDE.md'])
+      expect(setup).toContain(term)
+    expect(setup.indexOf('list_modules')).toBeLessThan(setup.indexOf('create_module'))
+    expect(rules).toContain('moduleId')
+    expect(rules).toContain('INDEX.md')
+    expect(rules).not.toContain('create_module')
+    expect(verify).toContain('## 4.')
+  })
   it('has complete keys, nonempty translations and matching interpolation variables for every registered language', () => {
     const files = import.meta.glob<Record<string, string>>('../src/shared/locales/*.json', { eager: true, import: 'default' })
     const variables = (value: string) => [...value.matchAll(/\{(\w+)\}/g)].map(match => match[1]).sort()
@@ -32,6 +50,8 @@ describe('language resources and display boundaries', () => {
     setLocale('en')
     expect(toolGroups[0].label).toBe('Files and transfers')
     expect(toolGuides.start_command.title).toBe('Submit command')
+    expect(toolGuides.save_module_document.title).toBe('Create or update a document')
+    expect(toolGuides.save_module_document.group).toBe('knowledge')
     expect(toolGuides.start_command.notes[0]).not.toMatch(/[\u3400-\u9fff]/u)
     expect(JSON.stringify(toolGuides)).not.toMatch(/[\u3400-\u9fff]/u)
     expect(toolGuides.start_command.example).toEqual(protocolGuides.start_command.example)
@@ -42,6 +62,7 @@ describe('language resources and display boundaries', () => {
     expect(JSON.stringify(protocolGroups)).toBe(groups)
     setLocale('zh-CN')
     expect(toolGuides.start_command.title).toBe('提交命令')
+    expect(toolGuides.save_module_document.title).toBe('创建或更新文档')
   })
   it('maps stable source error codes, including hostile and unknown codes, in the display language', () => {
     const original = { ...messages }

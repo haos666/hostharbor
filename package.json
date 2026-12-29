@@ -9,14 +9,16 @@
     "node": "^24.15.0 || >=26.0.0"
   },
   "scripts": {
-    "dev": "electron-vite dev",
+    "knowledge:build": "node scripts/build-knowledge.mjs",
+    "dev": "npm run knowledge:build && electron-vite dev",
     "start": "electron-vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:knowledge-scale": "HOSTHARBOR_SCALE=1 vitest run tests/knowledge-capacity.test.ts --reporter=verbose --disableConsoleIntercept",
     "test:native": "vite build --config scripts/native-smoke.config.ts && node scripts/run-native-smoke.cjs",
     "test:i18n-native": "npm run build && node scripts/i18n-native-smoke.cjs",
-    "build": "npm run typecheck && electron-vite build",
-    "check": "npm run typecheck && npm test && electron-vite build",
+    "build": "npm run typecheck && npm run knowledge:build && electron-vite build",
+    "check": "npm run typecheck && npm test && npm run knowledge:build && electron-vite build",
     "dist:dir": "npm run build && npm run licenses:build && electron-builder --dir",
     "dist:mac": "npm run build && npm run licenses:build && electron-builder --mac dmg zip --arm64 --x64 --publish never",
     "dist:win": "npm run build && electron-builder --win",
@@ -43,6 +45,11 @@
     ],
     "asar": true,
     "mac": {
+      "identity": "-",
+      "hardenedRuntime": false,
+      "extendInfo": {
+        "NSLocalNetworkUsageDescription": "HostHarbor connects to the local-network servers you configure using SSH and SFTP."
+      },
       "target": [
         "dmg",
         "zip"
@@ -62,6 +69,7 @@
       "allowToChangeInstallationDirectory": true
     },
     "extraResources": [
+      { "from": "work/knowledge-runtime", "to": "knowledge-runtime", "filter": ["worker.cjs", "embed"] },
       {
         "from": "node_modules/electron/dist/LICENSE",
         "to": "licenses/Electron-LICENSE"

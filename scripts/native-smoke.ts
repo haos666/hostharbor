@@ -1,4 +1,5 @@
 import { sftpFixture } from '../tests/helpers/sftp'
+import { mcpToolDefinitions } from '../src/shared/mcp-tools'
 import { mcpInstructions } from '../src/shared/mcp-instructions'
 import { diagnosticQueries } from '../tests/helpers/diagnostic-cases'
 import { operationApproval } from '../src/shared/operation-approval'
@@ -200,7 +201,26 @@ void app.whenReady().then(async () => {
     await client.connect(new StreamableHTTPClientTransport(new URL(mcp.url), { requestInit: { headers: { Authorization: `Bearer ${access.token}` } } }))
     assert.equal(client.getInstructions(), mcpInstructions)
     const unpack = (value: unknown) => JSON.parse((value as { content: { text: string }[] }).content[0].text)
-    assert.equal((await client.listTools()).tools.length, 15)
+    assert.deepEqual((await client.listTools()).tools.map(tool => tool.name).sort(), Object.keys(mcpToolDefinitions).sort())
+    const asset=await core.call<import('../src/shared/assets').AssetDocument>('saveAsset',{name:'Synthetic native Markdown asset',markdown:'# Synthetic asset\npassword: synthetic-native-asset-secret',tagIds:[]})
+    const assetAccess=await core.call<{token:string;profile:{id:string;revision:number}}>('createProfile',{name:'Synthetic native asset-only reader',serverIds:[],assetIds:[asset.id],assetWriteIds:[asset.id],mode:'policy',expiresAt:null})
+    const assetClient=new Client({name:'Untrusted asset reader name',version:'1'})
+    try{
+      await assetClient.connect(new StreamableHTTPClientTransport(new URL(mcp.url),{requestInit:{headers:{Authorization:`Bearer ${assetAccess.token}`}}}))
+      assert.deepEqual(unpack(await client.callTool({name:'list_assets',arguments:{}})).documents,[])
+      assert.equal(unpack(await assetClient.callTool({name:'list_assets',arguments:{}})).documents[0].id,asset.id)
+      assert.equal(unpack(await assetClient.callTool({name:'get_asset',arguments:{id:asset.id}})).markdown,asset.markdown)
+      assert.equal((await client.callTool({name:'get_asset',arguments:{id:asset.id}})).isError,true)
+      const reads=await core.call<import('../src/shared/assets').AssetReadEvent[]>('getAssetReads',asset.id)
+      assert.equal(reads.length,1);assert.equal(JSON.stringify(reads).includes('synthetic-native-asset-secret'),false)
+      const write=unpack(await assetClient.callTool({name:'save_asset',arguments:{id:asset.id,revision:asset.revision,name:asset.name,markdown:'Synthetic native maintained body',tagIds:[],requestKey:'synthetic-native-write',reason:'Synthetic native write check'}}))
+      assert.equal(write.state,'awaiting_approval');assert.equal((await core.call<any>('getAssetWriteReview',write.id)).before.markdown,asset.markdown)
+      assert.equal((await core.call<any>('decideAssetWrite',{id:write.id,approve:true})).state,'succeeded');assert.equal(unpack(await assetClient.callTool({name:'save_asset',arguments:{requestId:write.id}})).revision,2)
+      assert.equal((await core.call<any>('restoreAssetVersion',{id:asset.id,revision:2,fromRevision:1})).revision,3)
+
+    }finally{await assetClient.close()}
+    await core.call('deleteProfile',{id:assetAccess.profile.id,revision:assetAccess.profile.revision});await core.call('deleteAsset',{id:asset.id,revision:3})
+    console.log('PASS: native utility-process encrypted Markdown asset RPC, asset-only MCP grants, cross-profile denial and metadata-only reads')
     const logApp = await core.call<ApplicationRecord>('saveApplication', { serverId: commandTarget.id, revision: 0, name: 'Synthetic login service', aliases: ['lpp'], description: '', environment: 'test', deploymentPath: '/srv/synthetic', runtime: 'systemd', runtimeTarget: 'fixture.service', logSources: [{ id: randomUUID(), name: 'runtime', kind: 'journal', target: 'fixture.service', timezone: 'UTC' }] })
     assert.equal(unpack(await client.callTool({ name: 'find_applications', arguments: { serverId: commandTarget.id, query: 'lpp' } })).applications[0].id, logApp.id)
     const logOperation = unpack(await client.callTool({ name: 'query_application_logs', arguments: { serverId: commandTarget.id, applicationId: logApp.id, applicationRevision: logApp.revision, sourceId: logApp.logSources[0].id, requestKey: 'native-app-logs', since: '2026-10-21T00:00:00Z', until: '2026-10-21T00:30:00Z' } })) as Operation

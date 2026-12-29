@@ -152,14 +152,13 @@ describe('application operational context', () => {
     expect(f.servers.store.db.prepare('SELECT * FROM applications').all()).toHaveLength(0)
     expect(f.servers.store.getServer(f.other.id)).toBeDefined()
   })
-  it('exposes the eight production tools over real authenticated MCP and denies cross-server metadata/log access', async () => {
+  it('exposes the production tools over real authenticated MCP and denies cross-server metadata/log access', async () => {
     const f = await fixture(), mcp = new LocalMcpServer(f.operations, 0, f.apps, undefined, new InspectionService(f.operations,f.apps,f.investigations,f.ai))
     const endpoint = (await mcp.start()).url!, client = new Client({ name: 'synthetic', version: '1' })
     cleanup.push(() => mcp.stop()); cleanup.push(() => client.close())
     await client.connect(new StreamableHTTPClientTransport(new URL(endpoint), { requestInit: { headers: { Authorization: `Bearer ${f.access.token}` } } }))
     const unpack = (v: any) => JSON.parse(v.content[0].text)
     const runtimeTools = (await client.listTools()).tools
-    expect(runtimeTools).toHaveLength(15)
     expect(runtimeTools.map(t => t.name).sort()).toEqual(Object.keys(mcpToolDefinitions).sort())
     for (const tool of runtimeTools) {
       const name = tool.name as McpToolName, schema = toolInputJsonSchema(name)
