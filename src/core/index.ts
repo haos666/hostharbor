@@ -104,6 +104,7 @@ async function dispatch(method: string, payload: unknown): Promise<unknown> {
     case 'previewBackup': { const i = parse(z.object({ path: z.string().max(4096), password: z.string().max(1048576) }).strict(), payload), revision = desktop.revision; return backup.preview(i.path, i.password, () => desktop.assertRevision(revision)) }
     case 'commitBackup': { const revision = desktop.revision; return backup.commit(payload, () => desktop.assertRevision(revision)) }
     case 'cancelBackup': return backup.clear()
+    case 'recentTerminalServers': return operations.recentTerminalServers()
     case 'terminal': {
       const revision = desktop.revision
       return operations.terminal(payload, () => desktop.assertRevision(revision))

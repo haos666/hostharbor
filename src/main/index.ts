@@ -137,6 +137,7 @@ else {
         language.save(payload)
         return syncLanguage(true)
       },
+      'terminal:recent': () => core.call('recentTerminalServers'),
       'terminal:session': p => core.call('terminal', p),
       'files:browse': p => core.call('browseFiles', p),
       'files:workspace': p => core.call('fileWorkspace', p),

@@ -550,3 +550,10 @@ Start new feature and internationalization branches from current `origin/main`. 
 - [x] 新建和分屏选择器共用四列表头与行布局，补齐直接连接、空标签和未绑定状态，增加逐行分隔和整行选中提示。
 - [x] npm run check 通过 1124 项，跳过 2 项。arm64 打包版用合成数据在英文 960×650、中文 1240×840 下检查四列起点、分隔线和行宽，验证筛选、键盘连接及分屏。新包和截图归档于 work/app-archives.noindex/ssh-picker-20261229/，旧版对应 local-shell-20261229-1642/local.zip。两份 ZIP 已逐文件验证。
 - [ ] 下一批发布时将列对齐及行分隔验收补入终端 Issue / PR。
+
+### 2026-12-29 · 紧凑分屏选择
+
+- [x] 通过解锁桌面专用 IPC 从已有终端日志提取最近五台仍绑定凭证的服务器 ID，排除本机，分组去重，保留原有连接授权流程。两种分屏及快捷键共用选择器，行高 46px。
+- [x] npm run check 通过 1124 项，跳过 2 项。arm64 包内原生回归验证无服务器时两种本机分屏、最近访问与去重、键盘选择、列对齐、搜索、SSH 分屏与锁定。
+- [x] 按用户要求暂缓替换。新包和截图在 work/app-archives.noindex/terminal-recent-20261229/，与在用版本对应的 ssh-picker-20261229/ 均已逐文件验证。已清理测试副本，未重启。
+- [ ] 下批发布同步终端 Issue / PR，包含分组、分屏选择和布局验收。

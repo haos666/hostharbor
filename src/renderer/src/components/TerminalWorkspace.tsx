@@ -68,7 +68,7 @@ export function TerminalWorkspace({ visible, servers, launch, consumed, manage }
       if (e.repeat) return
       if (e.key === 't' && !full) open(null)
       else if (e.key === 'w') close(current, current.focus)
-      else if (e.key.toLowerCase() === 'd' && current.panes.length === 1) open(current.panes[0].server, e.shiftKey ? 'vertical' : 'horizontal')
+      else if (e.key.toLowerCase() === 'd' && current.panes.length === 1 && !full) pick(e.shiftKey ? 'vertical' : 'horizontal')
       else if (tabs[Number(e.key)-1]) select(tabs[Number(e.key)-1].id)
     }
     document.addEventListener('keydown', key)
@@ -97,8 +97,8 @@ export function TerminalWorkspace({ visible, servers, launch, consumed, manage }
       <button className="pty-ssh" disabled={full} onClick={() => pick('new')} title={msg('terminal.new')}><Server size={14}/>SSH</button>
       <div className="pty-actions">
         {current.panes.length === 1 && <>
-          <button disabled={full} onClick={() => current.panes[0].server ? pick('horizontal') : open(null, 'horizontal')} title={msg('terminal.horizontal')}><Columns2 size={16}/></button>
-          <button disabled={full} onClick={() => current.panes[0].server ? pick('vertical') : open(null, 'vertical')} title={msg('terminal.vertical')}><Rows2 size={16}/></button>
+          <button disabled={full} onClick={() => pick('horizontal')} title={msg('terminal.horizontal')}><Columns2 size={16}/></button>
+          <button disabled={full} onClick={() => pick('vertical')} title={msg('terminal.vertical')}><Rows2 size={16}/></button>
         </>}
         <button title={msg(wide ? 'terminal.restore' : 'terminal.expand')} aria-pressed={wide} onClick={() => expand(!wide)}>
           {wide ? <Minimize2 size={16}/> : <Maximize2 size={16}/>}

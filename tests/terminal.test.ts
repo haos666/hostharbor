@@ -65,6 +65,7 @@ async function fixture(routeType: 'direct' | 'ssh-jump' | 'socks5' = 'direct') {
 it('requires host trust, negotiates a PTY, forwards UTF-8 and resize, audits only the session', async () => {
   const f = await fixture()
   await expect(f.open()).rejects.toMatchObject({ code: 'HOST_KEY_REQUIRED' })
+  expect(f.ops.recentTerminalServers()).toEqual([])
   expect(f.ssh.sessions).toBe(0)
   await f.trust()
   await f.open()
@@ -75,10 +76,12 @@ it('requires host trust, negotiates a PTY, forwards UTF-8 and resize, audits onl
   expect(f.sizes).toContainEqual([110, 35])
   const op = f.ops.history({}).operations[0]
   expect(op.state).toBe('running')
+  expect(f.ops.recentTerminalServers()).toEqual([f.server.id])
   expect(JSON.stringify(op)).not.toContain('合成输入')
   expect(op.outputBytes).toBe(0)
   f.ops.cancel(op.id)
   await expect.poll(() => f.ops.get(op.id).state).toBe('unknown')
+  expect(f.ops.recentTerminalServers()).toEqual([f.server.id])
   await expect.poll(() => f.ssh.active).toBe(0)
 })
 it('drops pending reads when the desktop locks even if the vault stays unlocked', async () => {

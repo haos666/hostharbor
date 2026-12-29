@@ -25,6 +25,7 @@ const api: HostHarborApi = {
   getLanguage: () => ipcRenderer.invoke('language:get'),
   saveLanguage: locale => ipcRenderer.invoke('language:save', locale),
   onLanguageChanged: callback => { const listener = (_event: Electron.IpcRendererEvent, settings: import('../shared/i18n').LanguageSettings) => callback(settings); ipcRenderer.on('language:changed', listener); return () => { ipcRenderer.removeListener('language:changed', listener) } },
+  recentTerminalServers: () => ipcRenderer.invoke('terminal:recent'),
   terminal: request => ipcRenderer.invoke('terminal:session', request),
   browseFiles: input => ipcRenderer.invoke('files:browse', input),
   fileWorkspace: serverId => ipcRenderer.invoke('files:workspace', serverId),

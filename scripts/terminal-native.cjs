@@ -65,6 +65,15 @@ while True:
     await window.webContents.insertText('test -t 0 && echo LOCAL-$((6*7))')
     key('Return')
     await wait(`document.querySelector('.xterm-rows')?.textContent.includes('LOCAL-42')`)
+    for (const title of ['Split left and right', 'Split top and bottom']) {
+      await evaluate(`document.querySelector('button[title="${title}"]').click()`)
+      await wait(`!!document.querySelector('.pty-local[aria-selected=true]')`)
+      assert.equal(await evaluate(`document.querySelectorAll('.pty-pane').length`), 1)
+      key('Return')
+      await wait(`document.querySelectorAll('.pty-bar .connected').length===2`)
+      key('W', ['meta'])
+      await wait(`document.querySelectorAll('.pty-pane').length===1`)
+    }
     await evaluate(`window.hostharbor.saveLanguage('zh-CN')`)
     await wait(`document.querySelector('.pty-tabs .chosen span').textContent==='本机'`)
     await screenshot('terminal-local-cn')
@@ -113,12 +122,16 @@ while True:
         const left = el => el.getBoundingClientRect().left
         return headers.length === 4 && rows.length === 6 &&
           new Set(rows.map(row => row.querySelector('.pty-route').textContent)).size === 3 &&
-          rows.every((row, i) => (!i || getComputedStyle(row).borderTopWidth === '1px') &&
+          rows.every((row, i) => row.offsetHeight <= 48 && (!i || getComputedStyle(row).borderTopWidth === '1px') &&
             row.scrollWidth <= row.clientWidth &&
             [0, 2, 3, 4].every((column, j) => Math.abs(left(row.children[column]) - left(headers[j])) < 1))
       })()`), true)
     }
     await checkColumns()
+    key('Up')
+    await wait(`!!document.querySelector('.pty-local[aria-selected=true]')`)
+    key('Down')
+    await wait(`!!document.querySelector('.pty-servers button[aria-selected=true]')`)
     await screenshot('terminal-picker')
     await evaluate(`window.hostharbor.saveLanguage('zh-CN')`)
     await wait(`document.documentElement.lang==='zh-CN'`)
@@ -153,7 +166,14 @@ while True:
     await click('Terminal', 'aside nav button')
     await wait(`document.querySelector('.xterm-rows')?.textContent.includes('你好')`)
     await evaluate(`document.querySelector('button[title="Split left and right"]').click()`)
-    await wait(`!!document.querySelector('.pty-servers button')`)
+    await wait(`document.querySelectorAll('.pty-servers [role=group]').length===2`)
+    assert.equal(await evaluate(`document.querySelector('.pty-servers button strong').textContent`), 'Synthetic SSH')
+    assert.equal(await evaluate(`document.querySelectorAll('.pty-servers button').length`), 6)
+    await evaluate(`window.hostharbor.saveLanguage('zh-CN')`)
+    await wait(`document.querySelector('.pty-columns')?.textContent.includes('最近访问')`)
+    await screenshot('terminal-recent-cn')
+    await evaluate(`window.hostharbor.saveLanguage('en')`)
+    await wait(`document.documentElement.lang==='en'`)
     await screenshot('terminal-dialog')
     await window.webContents.insertText('lab')
     await wait(`document.querySelectorAll('.pty-servers button').length===1`)
@@ -228,6 +248,9 @@ while True:
     await wait(`document.querySelector('.xterm-rows')?.textContent.includes('synthetic-5')`)
     assert.equal(await evaluate(`document.querySelector('.xterm-rows').textContent.includes('VIM-EDIT')`), false)
     key('D', ['meta', 'shift'])
+    await wait(`!!document.querySelector('.pty-servers button[aria-selected=true]')`)
+    assert.equal(await evaluate(`document.querySelectorAll('.pty-servers button').length`), 6)
+    key('Return')
     await wait(`document.querySelectorAll('.pty-bar .connected').length===2`)
     await wait(`document.querySelectorAll('.pty-pane')[1].getBoundingClientRect().top > document.querySelector('.pty-pane').getBoundingClientRect().top`)
     key('W', ['meta'])

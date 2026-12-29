@@ -23,6 +23,7 @@ export interface ApprovalReminder { sequence: number; count: number; operationId
 export interface ApprovalNavigation { operationId?: string; sequence: number }
 
 export interface HostHarborApi {
+  recentTerminalServers(): Promise<Result<string[]>>
   terminal(request: import('./terminal').TerminalRequest): Promise<Result<import('./terminal').TerminalFrame>>
   queryAssets(input:import('./assets').AssetListInput):Promise<Result<import('./assets').AssetPage>>
   getAsset(id:string):Promise<Result<import('./assets').AssetDocument>>

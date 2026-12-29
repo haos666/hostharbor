@@ -28,6 +28,7 @@ import type { QueryScope } from '../policy/query-args'
 import { parseQueryShell, QuerySyntaxError } from '../policy/query-shell'
 export { commandSchema } from '../../shared/mcp-tools'
 const profileSchema = z.object({ allowLan: z.boolean().default(false), moduleIds:z.array(idSchema).max(100).default([]),moduleWriteIds:z.array(idSchema).max(100).default([]),moduleCanCreate:z.boolean().default(false),knowledgeWriteRequiresApproval:z.boolean().default(true), name: z.string().trim().min(1).max(100), serverIds: z.array(idSchema).max(100),assetIds:z.array(idSchema).max(1000).default([]),assetWriteIds:z.array(idSchema).max(1000).default([]),assetCanCreate:z.boolean().default(false),assetWriteRequiresApproval:z.boolean().default(true), mode: z.enum(['policy', 'confirm-each', 'time-limited']), expiresAt: z.number().int().safe().nullable() }).strict().refine(p => (p.serverIds.length>0||p.assetIds.length>0||p.assetCanCreate||p.moduleCanCreate||p.moduleIds.length>0)&&p.moduleWriteIds.every(id=>p.moduleIds.includes(id))&&p.assetWriteIds.every(id=>p.assetIds.includes(id))&&(p.expiresAt !== null || p.mode !== 'time-limited'))
+const terminalGroup = '66cf54b5-025c-4f7f-96e6-95393b80b433'
 const terminal = new Set<OperationState>(terminalOperationStates)
 type Row = { id: string; profileId: string; requestKey: string; state: OperationState; detail: Uint8Array; result: Uint8Array | null; createdAt: number; updatedAt: number; intentAt: number | null; errorCode: ErrorCode | null; outputBytes: number; replayClearedAt: number | null; replayClearReason: string | null; decidedAt: number | null; humanDecision: string | null }
 type Detail = Pick<Operation, 'desktopTerminal' | 'input' | 'snapshot' | 'profileName' | 'serverName' | 'target' | 'dependencies' | 'routeServers' | 'decision'> & Pick<Operation, 'context' | 'profileRevision' | 'transfer'>
@@ -318,6 +319,25 @@ export class OperationService {
     const hosts = list.map((s) => { const host = this.servers.store.getHost(s.host, s.port); if (!host) throw new AppError('HOST_KEY_REQUIRED'); return { host: s.host, port: s.port, key: Buffer.from(host.key).toString('base64') } })
     return { snapshot: createHash('sha256').update(JSON.stringify({ list, dependencies, hosts })).digest('hex'), routeServers: list, target: server, dependencies }
   }
+  recentTerminalServers(): string[] {
+    this.servers.assertUnlocked()
+    const available = new Set(this.servers.listServers().filter(s => s.credentialId).map(s => s.id))
+    const ids = new Set<string>()
+    if (!available.size) return []
+    // Read only desktop terminal history. A nonzero shell exit is still a visit.
+    const rows = this.db.prepare(`SELECT id, detail FROM operations
+      WHERE profileId=? AND intentAt IS NOT NULL AND
+        (state IN ('running','succeeded') OR result IS NOT NULL OR
+          (state='unknown' AND errorCode IN ('CANCEL_REQUESTED','VAULT_LOCKED','POLICY_CHANGED')))
+      ORDER BY createdAt DESC, id DESC`).iterate(terminalGroup)
+    for (const row of rows) {
+      const detail = this.reveal<Detail>(row.id + ':detail', row.detail as Uint8Array)
+      const id = detail.input.serverId
+      if (detail.desktopTerminal && detail.snapshot !== 'desktop-local' && available.has(id)) ids.add(id)
+      if (ids.size >= Math.min(5, available.size)) break
+    }
+    return [...ids]
+  }
   private sessions = new Map<string, TerminalSession>()
   private terminalOperations = new Map<string, TerminalSession>()
   closeTerminals(code: ErrorCode = 'VAULT_LOCKED') {
@@ -357,9 +377,8 @@ export class OperationService {
       ...snapshot, desktopTerminal: true, profileName: local ? 'Desktop Shell' : 'Desktop SSH', serverName: snapshot.target.name,
       input: { serverId, requestKey: id, command: local ? 'Local · PTY' : 'SSH · PTY', cwd: '', timeoutMs: 0, connectTimeoutMs: 15000 },
     }
-    const group = '66cf54b5-025c-4f7f-96e6-95393b80b433'
     this.db.prepare("INSERT INTO operations(id,profileId,requestKey,state,detail,createdAt,updatedAt) VALUES(?,?,?,'connecting',?,?,?)")
-      .run(id, group, id, this.protect(id + ':detail', detail), now, now)
+      .run(id, terminalGroup, id, this.protect(id + ':detail', detail), now, now)
     const session = new TerminalSession(request, desktopGuard, () => this.sessions.delete(request.id))
     this.sessions.set(request.id, session)
     this.terminalOperations.set(id, session)
